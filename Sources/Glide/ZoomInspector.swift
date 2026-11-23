@@ -1,0 +1,99 @@
+import GlideCore
+import SwiftUI
+
+/// Settings-panel section for the zooms: the selected zoom's level/position, or list-level actions.
+struct ZoomInspector: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if let seg = model.selectedZoom {
+            Section("Selected zoom") {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text("Zoom level")
+                        Spacer()
+                        Text(String(format: "%.2f×", seg.scale)).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    Slider(value: Binding(get: { seg.scale }, set: { v in
+                        model.beginInteractive()
+                        model.updateZoom(id: seg.id, interactive: true) { $0.scale = v }
+                    }), in: 1.0...4.0, onEditingChanged: { editing in
+                        if !editing { model.endInteractive() }
+                    })
+                }
+                Toggle("Follow cursor", isOn: Binding(get: { seg.follow }, set: { v in
+                    model.updateZoom(id: seg.id, interactive: false) { $0.follow = v }
+                }))
+                if let project = model.project {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(seg.follow ? "Starting position" : "Position").font(.callout)
+                        ZoomPositionPicker(segment: seg, project: project)
+                    }
+                }
+                HStack {
+                    Text(String(format: "%@ – %@", timecode(seg.start), timecode(seg.end)))
+                        .monospacedDigit().foregroundStyle(.secondary)
+                    Spacer()
+                    Button(role: .destructive) { model.deleteZoom(id: seg.id) } label: { Label("Delete", systemImage: "trash") }
+                        .keyboardShortcut(.delete, modifiers: [])
+                }
+            }
+        } else {
+            Section("Zooms") {
+                HStack {
+                    Text(model.zoomsAreEdited ? "Edited (\(model.displayedZooms.count))" : "Automatic (\(model.displayedZooms.count))")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Add at Playhead") { model.addZoom(at: model.preview.currentTime) }
+                        .disabled(model.project == nil)
+                }
+                if model.zoomsAreEdited {
+                    Button("Reset to Automatic Zooms") { model.resetZoomsToAutomatic() }
+                }
+                Text("Select a zoom on the timeline to edit it. Double-click the zoom lane to add one.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// A miniature of the screen: click/drag to place the zoom. Shows the viewport and recorded clicks.
+struct ZoomPositionPicker: View {
+    @EnvironmentObject var model: AppModel
+    let segment: ZoomSegment
+    let project: GlideProject
+
+    var body: some View {
+        let W = Double(project.manifest.videoWidth), H = Double(project.manifest.videoHeight)
+        GeometryReader { geo in
+            let k = Double(geo.size.width) / W
+            let vw = W / segment.scale * k, vh = H / segment.scale * k
+            let c = CameraPlanner.clampCenter(x: segment.centerX, y: segment.centerY, scale: segment.scale, W: W, H: H)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.18))
+                Canvas { ctx, _ in
+                    for click in project.events.clicks where click.phase == "down" {
+                        let inside = click.t >= segment.start && click.t <= segment.end
+                        ctx.fill(Path(ellipseIn: CGRect(x: click.x * k - 2, y: click.y * k - 2, width: 4, height: 4)),
+                                 with: .color(inside ? .orange : .secondary.opacity(0.6)))
+                    }
+                }
+                Rectangle()
+                    .stroke(Color.accentColor, lineWidth: 2)
+                    .background(Color.accentColor.opacity(0.12))
+                    .frame(width: vw, height: vh)
+                    .offset(x: c.x * k - vw / 2, y: c.y * k - vh / 2)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    model.beginInteractive()
+                    let p = CameraPlanner.clampCenter(x: Double(v.location.x) / k, y: Double(v.location.y) / k,
+                                                      scale: segment.scale, W: W, H: H)
+                    model.updateZoom(id: segment.id, interactive: true) { $0.centerX = p.x; $0.centerY = p.y }
+                }
+                .onEnded { _ in model.endInteractive() })
+        }
+        .aspectRatio(W / H, contentMode: .fit)
+    }
+}

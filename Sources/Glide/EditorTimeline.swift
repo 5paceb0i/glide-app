@@ -1,0 +1,215 @@
+import AppKit
+import GlideCore
+import SwiftUI
+
+/// Ruler (scrub) · clip track (trim handles, click markers) · zoom lane (zoom blocks) · playhead.
+struct EditorTimeline: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var preview: PreviewController
+
+    private let rulerH: CGFloat = 20
+    private let clipH: CGFloat = 34
+    private let laneH: CGFloat = 34
+    private let gap: CGFloat = 6
+    private let side: CGFloat = 10
+    static let space = "timeline"
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = max(geo.size.width - 2 * side, 1)
+            let duration = max(model.duration, 0.01)
+            let pps = width / duration
+            let x: (Double) -> CGFloat = { side + CGFloat($0) * pps }
+            let time: (CGFloat) -> Double = { min(max(Double(($0 - side) / pps), 0), duration) }
+
+            ZStack(alignment: .topLeading) {
+                ruler(duration: duration, pps: pps, x: x)
+                    .frame(height: rulerH)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                        .onChanged { v in preview.seek(to: time(v.location.x)) })
+
+                clipTrack(duration: duration, pps: pps, x: x, time: time)
+                    .offset(y: rulerH + gap)
+
+                zoomLane(duration: duration, pps: pps, x: x, time: time)
+                    .offset(y: rulerH + gap + clipH + gap)
+
+                // Playhead.
+                Rectangle()
+                    .fill(Color.accentColor)
+                    .frame(width: 2, height: rulerH + clipH + laneH + 2 * gap)
+                    .offset(x: x(preview.currentTime) - 1)
+                    .allowsHitTesting(false)
+            }
+            .coordinateSpace(name: Self.space)
+        }
+        .frame(height: rulerH + clipH + laneH + 2 * gap)
+    }
+
+    // MARK: Ruler
+
+    private func ruler(duration: Double, pps: CGFloat, x: @escaping (Double) -> CGFloat) -> some View {
+        let step: Double = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].first { CGFloat($0) * pps >= 60 } ?? 600
+        return Canvas { ctx, size in
+            var t = 0.0
+            while t <= duration + 1e-9 {
+                let px = x(t)
+                ctx.fill(Path(CGRect(x: px, y: size.height - 6, width: 1, height: 6)), with: .color(.secondary))
+                ctx.draw(Text(timecodeShort(t)).font(.system(size: 9)).foregroundColor(.secondary),
+                         at: CGPoint(x: px + 2, y: 1), anchor: .topLeading)
+                let minor = step / 5
+                for k in 1..<5 where t + Double(k) * minor < duration {
+                    ctx.fill(Path(CGRect(x: x(t + Double(k) * minor), y: size.height - 3, width: 1, height: 3)),
+                             with: .color(.secondary.opacity(0.5)))
+                }
+                t += step
+            }
+        }
+    }
+
+    // MARK: Clip track + trim
+
+    private func clipTrack(duration: Double, pps: CGFloat, x: @escaping (Double) -> CGFloat,
+                           time: @escaping (CGFloat) -> Double) -> some View {
+        let r = model.edits.range(duration: duration)
+        let clicks = model.project?.events.clicks.filter { $0.phase == "down" }.map(\.t) ?? []
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.secondary.opacity(0.15))
+                .frame(width: x(duration) - x(0), height: clipH)
+                .offset(x: x(0))
+            // Kept range.
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.accentColor.opacity(0.25))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor.opacity(0.8), lineWidth: 1))
+                .frame(width: max(x(r.end) - x(r.start), 2), height: clipH)
+                .offset(x: x(r.start))
+            // Click markers.
+            Canvas { ctx, _ in
+                for t in clicks {
+                    ctx.fill(Path(ellipseIn: CGRect(x: x(t) - 2.5, y: clipH / 2 - 2.5, width: 5, height: 5)),
+                             with: .color(.primary.opacity(0.55)))
+                }
+            }
+            .frame(height: clipH)
+            .allowsHitTesting(false)
+            trimHandle(at: x(r.start), leading: true, time: time)
+            trimHandle(at: x(r.end), leading: false, time: time)
+        }
+        .frame(height: clipH, alignment: .topLeading)
+    }
+
+    private func trimHandle(at px: CGFloat, leading: Bool, time: @escaping (CGFloat) -> Double) -> some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(Color.accentColor)
+            .overlay(Capsule().fill(.white.opacity(0.9)).frame(width: 2, height: 12))
+            .frame(width: 10, height: clipH)
+            .offset(x: leading ? px - 10 : px)
+            .onHover { inside in inside ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                .onChanged { v in
+                    model.beginInteractive()
+                    let t = time(v.location.x)
+                    if leading { model.dragTrim(start: t) } else { model.dragTrim(end: t) }
+                    preview.seek(to: t)
+                }
+                .onEnded { _ in model.endInteractive() })
+            .help(leading ? "Trim start" : "Trim end")
+    }
+
+    // MARK: Zoom lane
+
+    private func zoomLane(duration: Double, pps: CGFloat, x: @escaping (Double) -> CGFloat,
+                          time: @escaping (CGFloat) -> Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.secondary.opacity(0.08))
+                .frame(width: x(duration) - x(0), height: laneH)
+                .offset(x: x(0))
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2, coordinateSpace: .named(Self.space)) { loc in model.addZoom(at: time(loc.x)) }
+                .onTapGesture { model.selectedZoomID = nil }
+            if model.displayedZooms.isEmpty {
+                Text("No zooms. Double-click to add one.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .offset(x: x(0) + 8, y: laneH / 2 - 7)
+                    .allowsHitTesting(false)
+            }
+            ForEach(model.displayedZooms) { seg in
+                ZoomBlock(segment: seg, selected: seg.id == model.selectedZoomID, edited: model.zoomsAreEdited,
+                          width: max(x(seg.end) - x(seg.start), 8), height: laneH, pps: pps, preview: preview)
+                    .offset(x: x(seg.start))
+            }
+        }
+        .frame(height: laneH, alignment: .topLeading)
+    }
+}
+
+private struct ZoomBlock: View {
+    @EnvironmentObject var model: AppModel
+    let segment: ZoomSegment
+    let selected: Bool
+    let edited: Bool
+    let width: CGFloat
+    let height: CGFloat
+    let pps: CGFloat
+    let preview: PreviewController
+    @State private var origin: ZoomSegment?
+
+    var body: some View {
+        let fill = Color.purple
+        RoundedRectangle(cornerRadius: 6)
+            .fill(fill.opacity(selected ? 0.9 : 0.6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color.white : fill, lineWidth: selected ? 2 : 1))
+            .overlay(alignment: .leading) {
+                HStack(spacing: 3) {
+                    Image(systemName: segment.follow ? "cursorarrow.motionlines" : "scope")
+                    Text(String(format: "%.1f×", segment.scale))
+                }
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.leading, 9)
+                .lineLimit(1)
+                .opacity(width > 44 ? 1 : 0)
+            }
+            .frame(width: width, height: height)
+            .contentShape(Rectangle())
+            .onTapGesture { model.selectedZoomID = segment.id; preview.seek(to: segment.start + min(0.6, (segment.end - segment.start) / 2)) }
+            .gesture(drag(dStart: true, dEnd: true))
+            .overlay(alignment: .leading) { edgeHandle.gesture(drag(dStart: true, dEnd: false)) }
+            .overlay(alignment: .trailing) { edgeHandle.gesture(drag(dStart: false, dEnd: true)) }
+            .help(edited ? "Drag to move, drag edges to resize" : "Automatic zoom. Dragging turns zooms into editable ones.")
+    }
+
+    private var edgeHandle: some View {
+        Color.white.opacity(0.001)
+            .frame(width: 8, height: height)
+            .contentShape(Rectangle())
+            .onHover { inside in inside ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+    }
+
+    private func drag(dStart: Bool, dEnd: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .named(EditorTimeline.space))
+            .onChanged { v in
+                if origin == nil {
+                    origin = segment
+                    model.selectedZoomID = segment.id
+                    model.beginInteractive()
+                }
+                guard let origin else { return }
+                let dt = Double(v.translation.width / pps)
+                model.dragZoom(id: origin.id, origin: origin, dStart: dStart ? dt : 0, dEnd: dEnd ? dt : 0)
+            }
+            .onEnded { _ in
+                origin = nil
+                model.endInteractive()
+            }
+    }
+}
+
+func timecodeShort(_ t: Double) -> String {
+    let s = Int(t.rounded(.down))
+    if t != floor(t) { return String(format: "%d:%02d.%d", s / 60, s % 60, Int((t - floor(t)) * 10)) }
+    return String(format: "%d:%02d", s / 60, s % 60)
+}

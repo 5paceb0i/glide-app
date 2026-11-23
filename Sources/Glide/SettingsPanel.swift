@@ -7,7 +7,8 @@ struct SettingsPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section("Zoom") {
+                ZoomInspector()
+                Section("Auto zoom") {
                     Toggle("Auto zoom", isOn: $model.settings.autoZoom)
                     slider("Max zoom", $model.settings.maxZoom, 1.0...3.5, "%.2f×")
                     slider("Zoom spring ω", $model.settings.zoomOmega, 2...20, "%.1f")

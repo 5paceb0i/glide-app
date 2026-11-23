@@ -54,7 +54,11 @@ private struct MainPane: View {
                 Divider()
                 TransportBar(preview: model.preview)
                     .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                EditorTimeline(preview: model.preview)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 8)
+                    .disabled(!model.preview.isLoaded)
             }
             Divider()
             statusBar

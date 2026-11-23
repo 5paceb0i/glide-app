@@ -1,0 +1,147 @@
+import Foundation
+import GlideCore
+
+/// Edits: trim, zoom segments, undo/redo. Every change goes through `edit` (one undo step) or
+/// `beginInteractive`/`updateInteractive`/`endInteractive` (a drag = one undo step).
+/// The pure logic lives in GlideCore's `EditOperations` / `EditHistory`.
+extension AppModel {
+    var duration: Double { project?.manifest.duration ?? 0 }
+
+    /// Zooms as shown on the timeline: the user's list, or the automatic ones.
+    var displayedZooms: [ZoomSegment] { edits.zooms ?? autoZooms }
+    var zoomsAreEdited: Bool { edits.zooms != nil }
+
+    var selectedZoom: ZoomSegment? {
+        guard let id = selectedZoomID else { return nil }
+        return displayedZooms.first { $0.id == id }
+    }
+
+    func resetEditingState(edits: ProjectEdits) {
+        self.edits = edits
+        history = EditHistory()
+        selectedZoomID = nil
+        refreshAutoZooms()
+        updateUndoFlags()
+    }
+
+    func refreshAutoZooms() {
+        guard let project else { autoZooms = []; return }
+        var p = project
+        p.edits.zooms = nil
+        autoZooms = p.effectiveZooms(settings: settings)
+    }
+
+    // MARK: Core mutation
+
+    private func apply(_ e: ProjectEdits) {
+        edits = e
+        project?.edits = e
+        preview.update(edits: e)
+        if let id = selectedZoomID, !displayedZooms.contains(where: { $0.id == id }) { selectedZoomID = nil }
+    }
+
+    private func save() {
+        do { try project?.saveEdits() } catch { phase = .failed("Could not save edits: \(error)") }
+    }
+
+    private func updateUndoFlags() {
+        canUndo = history.canUndo
+        canRedo = history.canRedo
+    }
+
+    func edit(_ change: (inout ProjectEdits) -> Void) {
+        var e = edits
+        change(&e)
+        guard e != edits else { return }
+        history.record(edits)
+        apply(e)
+        save()
+        updateUndoFlags()
+    }
+
+    func beginInteractive() {
+        history.begin(edits)
+        updateUndoFlags()
+    }
+
+    func updateInteractive(_ change: (inout ProjectEdits) -> Void) {
+        var e = edits
+        change(&e)
+        if e != edits { apply(e) }
+    }
+
+    func endInteractive() {
+        if history.end(edits) { save() }
+        updateUndoFlags()
+    }
+
+    func undo() {
+        guard let prev = history.undo(edits) else { return }
+        apply(prev)
+        save()
+        updateUndoFlags()
+    }
+
+    func redo() {
+        guard let next = history.redo(edits) else { return }
+        apply(next)
+        save()
+        updateUndoFlags()
+    }
+
+    // MARK: Zooms
+
+    /// The editable list for `e` (materializes the automatic zooms on first edit), sorted by start.
+    private func zooms(of e: ProjectEdits) -> [ZoomSegment] {
+        (e.zooms ?? autoZooms).sorted { $0.start < $1.start }
+    }
+
+    func dragZoom(id: String, origin: ZoomSegment, dStart: Double, dEnd: Double) {
+        updateInteractive { e in
+            e.zooms = EditOperations.dragZoom(zooms(of: e), id: id, origin: origin, dStart: dStart, dEnd: dEnd,
+                                              duration: duration, settings: settings)
+        }
+    }
+
+    func updateZoom(id: String, interactive: Bool, _ change: @escaping (inout ZoomSegment) -> Void) {
+        let body: (inout ProjectEdits) -> Void = { e in
+            var zs = self.zooms(of: e)
+            guard let i = zs.firstIndex(where: { $0.id == id }) else { return }
+            change(&zs[i])
+            e.zooms = zs
+        }
+        if interactive { updateInteractive(body) } else { edit(body) }
+    }
+
+    func addZoom(at t: Double) {
+        let zs = zooms(of: edits)
+        if let hit = zs.first(where: { t >= $0.start && t <= $0.end }) { selectedZoomID = hit.id; return }
+        guard let project else { return }
+        var center = (x: Double(project.manifest.videoWidth) / 2, y: Double(project.manifest.videoHeight) / 2)
+        if let plan = preview.renderer?.plan, !plan.cursor.isEmpty { center = plan.cursor.sample(at: t) }
+        guard let seg = EditOperations.newZoom(in: zs, at: t, duration: duration, scale: min(max(settings.maxZoom, 1.25), 4),
+                                               center: center, settings: settings) else { return }
+        edit { e in e.zooms = (self.zooms(of: e) + [seg]).sorted { $0.start < $1.start } }
+        selectedZoomID = seg.id
+    }
+
+    func deleteZoom(id: String) {
+        edit { e in e.zooms = self.zooms(of: e).filter { $0.id != id } }
+        if selectedZoomID == id { selectedZoomID = nil }
+    }
+
+    func resetZoomsToAutomatic() {
+        edit { $0.zooms = nil }
+        selectedZoomID = nil
+    }
+
+    // MARK: Trim
+
+    func dragTrim(start: Double? = nil, end: Double? = nil) {
+        updateInteractive { e in e = EditOperations.trimmed(e, start: start, end: end, duration: duration) }
+    }
+
+    func resetTrim() {
+        edit { $0.trimStart = 0; $0.trimEnd = nil }
+    }
+}

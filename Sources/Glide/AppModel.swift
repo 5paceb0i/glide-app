@@ -18,10 +18,21 @@ final class AppModel: ObservableObject {
     @Published var settings: RenderSettings {
         didSet {
             persistSettings()
-            if settings != oldValue { preview.update(settings: settings) }
+            if settings != oldValue {
+                preview.update(settings: settings)
+                refreshAutoZooms()
+            }
         }
     }
     let preview = PreviewController()
+
+    // Editing state (see EditingModel.swift)
+    @Published var edits = ProjectEdits()
+    @Published var autoZooms: [ZoomSegment] = []
+    @Published var selectedZoomID: String?
+    @Published var canUndo = false
+    @Published var canRedo = false
+    var history = EditHistory()
     @Published var screenGranted = Permissions.screenRecording
     @Published var accessibilityGranted = Permissions.accessibility
     @Published var project: GlideProject?
@@ -166,6 +177,7 @@ final class AppModel: ObservableObject {
     func openInEditor(_ project: GlideProject) {
         self.project = project
         outputURL = nil
+        resetEditingState(edits: project.edits)
         if case .failed = phase { phase = .idle }
         preview.load(project: project, settings: settings)
     }
