@@ -16,8 +16,12 @@ final class AppModel: ObservableObject {
 
     @Published var phase: Phase = .idle
     @Published var settings: RenderSettings {
-        didSet { persistSettings() }
+        didSet {
+            persistSettings()
+            if settings != oldValue { preview.update(settings: settings) }
+        }
     }
+    let preview = PreviewController()
     @Published var screenGranted = Permissions.screenRecording
     @Published var accessibilityGranted = Permissions.accessibility
     @Published var project: GlideProject?
@@ -76,6 +80,7 @@ final class AppModel: ObservableObject {
             return
         }
         renderTask?.cancel()
+        preview.pause()
         phase = .starting
         hideWindows()
         // Give the window server a moment to actually remove our windows.
@@ -100,11 +105,10 @@ final class AppModel: ObservableObject {
         do {
             let project = try await session.stop()
             self.session = nil
-            self.project = project
             recordingStartedAt = nil
             restoreWindows()
-            phase = .idle // leave .saving first: render() refuses to start while busy
-            render()
+            phase = .idle
+            openInEditor(project)
         } catch {
             self.session = nil
             recordingStartedAt = nil
@@ -153,12 +157,17 @@ final class AppModel: ObservableObject {
         panel.message = "Choose a .glide project folder"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            project = try GlideProject.load(from: url)
-            outputURL = nil
-            render()
+            openInEditor(try GlideProject.load(from: url))
         } catch {
             phase = .failed("Could not open project: \(error)")
         }
+    }
+
+    func openInEditor(_ project: GlideProject) {
+        self.project = project
+        outputURL = nil
+        if case .failed = phase { phase = .idle }
+        preview.load(project: project, settings: settings)
     }
 
     func revealOutput() {

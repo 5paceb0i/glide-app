@@ -74,6 +74,27 @@ do {
         exit(0)
     }
 
+    if let stills = value("--preview-stills") {
+        // Same as --stills but through the live-preview path (AVPlayer source + seeking).
+        let times = stills.split(separator: ",").compactMap { Double($0) }
+        let outDir = URL(fileURLWithPath: value("--out-dir") ?? ".")
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        let source = PlayerFrameSource(url: project.screenURL)
+        let renderer = try await Renderer(project: project, settings: settings, source: source)
+        let pb = try PixelBufferImage.makeBGRA(width: settings.outputWidth, height: settings.outputHeight)
+        for t in times {
+            await withCheckedContinuation { c in source.seek(to: t) { c.resume() } }
+            var waited = 0
+            while !source.hasNewFrame(at: t) && waited < 300 { try await Task.sleep(nanoseconds: 10_000_000); waited += 1 }
+            let stats = try renderer.render(time: t, into: pb)
+            let url = outDir.appendingPathComponent(String(format: "preview_%06.3f.png", t))
+            guard let img = PixelBufferImage.cgImage(from: pb) else { fail("readback failed") }
+            try PixelBufferImage.writePNG(img, to: url)
+            print(String(format: "%@  t=%.3f waited=%dms blurSamples=%d", url.lastPathComponent, t, waited * 10, stats.samples))
+        }
+        exit(0)
+    }
+
     if let stills = value("--stills") {
         let times = stills.split(separator: ",").compactMap { Double($0) }.sorted()
         let outDir = URL(fileURLWithPath: value("--out-dir") ?? ".")

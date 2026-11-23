@@ -223,12 +223,25 @@ public final class Renderer {
     /// Encodes and commits frame `index` into `pixelBuffer` without waiting. Commands on one queue
     /// execute in order, so several frames may be in flight.
     public func encodeFrame(index: Int, into pixelBuffer: CVPixelBuffer) throws -> (MTLCommandBuffer, FrameStats) {
+        try encode(time: time(forFrame: index), into: pixelBuffer, seed: index)
+    }
+
+    /// Renders recording time `t` into a pixel buffer synchronously (stills, tests).
+    @discardableResult
+    public func render(time t: Double, into pixelBuffer: CVPixelBuffer) throws -> FrameStats {
+        let (cb, stats) = try encode(time: t, into: pixelBuffer, seed: 0)
+        cb.waitUntilCompleted()
+        if let err = cb.error { throw err }
+        return stats
+    }
+
+    private func encode(time t: Double, into pixelBuffer: CVPixelBuffer, seed: Int) throws -> (MTLCommandBuffer, FrameStats) {
         let W = CVPixelBufferGetWidth(pixelBuffer), H = CVPixelBufferGetHeight(pixelBuffer)
         var cvTex: CVMetalTexture?
         CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, Self.pixelFormat, W, H, 0, &cvTex)
         guard let cvTex, let target = CVMetalTextureGetTexture(cvTex) else { throw GlideError.message("Output texture failed") }
         guard let cb = queue.makeCommandBuffer() else { throw GlideError.message("No command buffer") }
-        let stats = try encode(time: time(forFrame: index), into: target, commandBuffer: cb, seed: index)
+        let stats = try encode(time: t, into: target, commandBuffer: cb, seed: seed)
         cb.addCompletedHandler { _ in _ = cvTex }
         cb.commit()
         return (cb, stats)

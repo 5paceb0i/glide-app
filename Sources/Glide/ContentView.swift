@@ -35,8 +35,9 @@ private struct MainPane: View {
             Divider()
             ZStack {
                 Color(nsColor: .underPageBackgroundColor)
-                if let url = model.outputURL {
-                    PlayerView(url: url, version: model.outputVersion)
+                if model.project != nil {
+                    PreviewArea(preview: model.preview,
+                                aspect: Double(model.settings.outputWidth) / Double(model.settings.outputHeight))
                 } else {
                     placeholder
                 }
@@ -48,6 +49,12 @@ private struct MainPane: View {
                     .padding(20)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
+            }
+            if model.project != nil {
+                Divider()
+                TransportBar(preview: model.preview)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
             }
             Divider()
             statusBar
@@ -75,8 +82,10 @@ private struct MainPane: View {
 
             Spacer()
 
-            if model.outputURL != nil || model.project != nil {
+            if model.project != nil {
                 Button { model.revealOutput() } label: { Label("Show in Finder", systemImage: "folder") }
+                Button { model.render() } label: { Label("Render MP4", systemImage: "film") }
+                    .disabled(model.isBusy)
             }
         }
     }
@@ -114,25 +123,54 @@ private struct MainPane: View {
     }
 }
 
-struct PlayerView: NSViewRepresentable {
-    let url: URL
-    let version: Int
+private struct PreviewArea: View {
+    @ObservedObject var preview: PreviewController
+    let aspect: Double
 
-    final class Coordinator { var version = -1 }
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> AVPlayerView {
-        let v = AVPlayerView()
-        v.controlsStyle = .floating
-        v.videoGravity = .resizeAspect
-        return v
+    var body: some View {
+        ZStack {
+            PreviewView(controller: preview)
+                .aspectRatio(aspect, contentMode: .fit)
+                .opacity(preview.isLoaded ? 1 : 0)
+            if let err = preview.loadError {
+                Text(err).foregroundStyle(.red).padding()
+            } else if !preview.isLoaded {
+                ProgressView()
+            }
+        }
+        .padding(16)
     }
+}
 
-    func updateNSView(_ v: AVPlayerView, context: Context) {
-        guard context.coordinator.version != version else { return }
-        context.coordinator.version = version
-        let player = AVPlayer(url: url)
-        v.player = player
-        player.play()
+struct TransportBar: View {
+    @ObservedObject var preview: PreviewController
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { preview.togglePlay() } label: {
+                Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill").frame(width: 18)
+            }
+            .keyboardShortcut(.space, modifiers: [])
+            .disabled(!preview.isLoaded)
+
+            Text(timecode(preview.currentTime - preview.range.start))
+                .monospacedDigit()
+                .frame(width: 70, alignment: .trailing)
+
+            Slider(value: Binding(get: { preview.currentTime }, set: { preview.seek(to: $0) }),
+                   in: preview.range.start...max(preview.range.end, preview.range.start + 0.01))
+                .disabled(!preview.isLoaded)
+
+            Text(timecode(preview.range.end - preview.range.start))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 70, alignment: .leading)
+        }
     }
+}
+
+func timecode(_ t: Double) -> String {
+    let t = max(t, 0)
+    let m = Int(t) / 60, s = Int(t) % 60, cs = Int((t - floor(t)) * 100)
+    return String(format: "%d:%02d.%02d", m, s, cs)
 }
