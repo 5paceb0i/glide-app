@@ -36,4 +36,17 @@ final class EventLogTests: XCTestCase {
         XCTAssertEqual(log.clicks.map(\.x), [2014])
         XCTAssertEqual(log.keys.count, 1)
     }
+
+    func testClicksOnOwnWindowsAreDropped() {
+        let rec = EventRecorder(collectFocusRects: false)
+        let mapper = CoordinateMapper(displayFrame: CGRect(x: 0, y: 0, width: 1512, height: 982), scale: 2)
+        rec.append(.init(host: 1.0, kind: .down("left"), location: CGPoint(x: 100, y: 100)))
+        rec.append(.init(host: 1.1, kind: .up("left"), location: CGPoint(x: 100, y: 100)))
+        rec.append(.init(host: 2.0, kind: .down("left"), location: CGPoint(x: 1007, y: 12))) // Glide menu bar item
+        rec.append(.init(host: 2.1, kind: .up("left"), location: CGPoint(x: 1007, y: 12)))
+        rec.markOwnClick(host: 2.0)
+        let log = rec.buildLog(origin: 0, duration: 5, mapper: mapper)
+        XCTAssertEqual(log.clicks.map(\.t), [1.0, 1.1])
+        XCTAssertEqual(log.mouse.last?.x, 2014) // the cursor still moves there
+    }
 }

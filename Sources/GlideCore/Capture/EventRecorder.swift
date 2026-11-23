@@ -28,6 +28,8 @@ final class EventRecorder {
     private let lock = NSLock()
     private var raw: [Raw] = []
     private var focus: [RawFocus] = []
+    /// Host times of mouse-downs that landed on one of Glide's own windows (menu bar item, its menu).
+    private var ownClicks = Set<Double>()
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var runLoop: CFRunLoop?
@@ -93,9 +95,13 @@ final class EventRecorder {
             append(Raw(host: host, kind: .move, location: loc))
         case .leftMouseDown:
             append(Raw(host: host, kind: .down("left"), location: loc))
-            if collectFocusRects { lookupFocus(at: loc, host: host) }
-        case .rightMouseDown: append(Raw(host: host, kind: .down("right"), location: loc))
-        case .otherMouseDown: append(Raw(host: host, kind: .down("other"), location: loc))
+            inspectClick(at: loc, host: host, lookupFocus: collectFocusRects)
+        case .rightMouseDown:
+            append(Raw(host: host, kind: .down("right"), location: loc))
+            inspectClick(at: loc, host: host, lookupFocus: false)
+        case .otherMouseDown:
+            append(Raw(host: host, kind: .down("other"), location: loc))
+            inspectClick(at: loc, host: host, lookupFocus: false)
         case .leftMouseUp: append(Raw(host: host, kind: .up("left"), location: loc))
         case .rightMouseUp: append(Raw(host: host, kind: .up("right"), location: loc))
         case .otherMouseUp: append(Raw(host: host, kind: .up("other"), location: loc))
@@ -131,8 +137,15 @@ final class EventRecorder {
         lock.lock(); raw.append(r); lock.unlock()
     }
 
-    private func lookupFocus(at loc: CGPoint, host: Double) {
+    /// Off the tap thread: marks clicks on Glide's own windows, and looks up the AX element under the click.
+    private func inspectClick(at loc: CGPoint, host: Double, lookupFocus: Bool) {
         axQueue.async { [weak self] in
+            if Self.isOwnWindow(at: loc) {
+                guard let self else { return }
+                self.lock.lock(); self.ownClicks.insert(host); self.lock.unlock()
+                return
+            }
+            guard lookupFocus else { return }
             let sys = AXUIElementCreateSystemWide()
             AXUIElementSetMessagingTimeout(sys, 0.25)
             var element: AXUIElement?
@@ -158,8 +171,10 @@ final class EventRecorder {
     func buildLog(origin: Double, duration: Double, mapper: CoordinateMapper) -> EventLog {
         lock.lock()
         let raws = raw.sorted { $0.host < $1.host }
-        let focuses = focus
+        let focuses = focus.filter { !ownClicks.contains($0.host) }
+        let own = ownClicks
         lock.unlock()
+        var skipUp = Set<String>()
 
         // Positional events outside the recorded display are dropped: other displays, and the
         // synthetic off-screen clicks (e.g. at 20000,20000 pt) that macOS posts during menu tracking.
@@ -179,6 +194,12 @@ final class EventRecorder {
             let p = mapper.toSource(r.location)
             switch r.kind {
             case .move:
+                log.mouse.append(MouseEvent(t: t, x: p.x, y: p.y))
+            case .down(let b) where own.contains(r.host):
+                skipUp.insert(b)
+                log.mouse.append(MouseEvent(t: t, x: p.x, y: p.y))
+            case .up(let b) where skipUp.contains(b):
+                skipUp.remove(b)
                 log.mouse.append(MouseEvent(t: t, x: p.x, y: p.y))
             case .down(let b):
                 log.clicks.append(ClickEvent(t: t, x: p.x, y: p.y, button: b, phase: "down"))
@@ -213,4 +234,23 @@ private func eventTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: 
         Unmanaged<EventRecorder>.fromOpaque(refcon).takeUnretainedValue().handle(type: type, event: event)
     }
     return Unmanaged.passUnretained(event)
+}
+
+extension EventRecorder {
+    /// True if the frontmost on-screen window under `p` (global points) belongs to this process.
+    static func isOwnWindow(at p: CGPoint) -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return false }
+        let me = ProcessInfo.processInfo.processIdentifier
+        for w in list { // front to back
+            if let alpha = w[kCGWindowAlpha as String] as? Double, alpha <= 0 { continue }
+            guard let dict = w[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: dict as CFDictionary), rect.contains(p) else { continue }
+            return (w[kCGWindowOwnerPID as String] as? Int32) == me
+        }
+        return false
+    }
+
+    /// Test hook.
+    func markOwnClick(host: Double) { lock.lock(); ownClicks.insert(host); lock.unlock() }
 }
