@@ -1,26 +1,32 @@
 import AVFoundation
 import CoreVideo
 
-/// Sequentially decodes the variable-frame-rate raw capture and answers "latest frame with PTS ≤ t".
-/// Times are seconds relative to the first frame. Requests must be non-decreasing.
-final class SourceFrameReader {
+/// Supplies raw screen frames by time (seconds on the movie timeline; 0 = first captured frame).
+public protocol FrameSource: AnyObject {
+    /// The frame to show at `t` (latest frame with PTS ≤ t) and whether it differs from the frame
+    /// returned by the previous call.
+    func frame(at t: Double) -> (pb: CVPixelBuffer, changed: Bool)?
+}
+
+/// Sequential decoder for export. Requests must be non-decreasing in time.
+final class SourceFrameReader: FrameSource {
     private let reader: AVAssetReader
     private let output: AVAssetReaderTrackOutput
-    private var firstPTS: Double?
     private var current: (t: Double, pb: CVPixelBuffer)?
     private var pending: (t: Double, pb: CVPixelBuffer)?
     private var started = false
-    let width: Int
-    let height: Int
 
-    init(url: URL) async throws {
+    /// `startTime`: first time that will be requested. Decoding begins at the preceding keyframe,
+    /// so the frame on screen at `startTime` is always available.
+    init(url: URL, startTime: Double = 0) async throws {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw GlideError.message("No video track in \(url.lastPathComponent)")
         }
-        let size = try await track.load(.naturalSize)
-        width = Int(size.width); height = Int(size.height)
         reader = try AVAssetReader(asset: asset)
+        if startTime > 0 {
+            reader.timeRange = CMTimeRange(start: CMTime(seconds: startTime, preferredTimescale: 600), duration: .positiveInfinity)
+        }
         output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferMetalCompatibilityKey as String: true,
@@ -34,15 +40,12 @@ final class SourceFrameReader {
     private func readNext() -> (t: Double, pb: CVPixelBuffer)? {
         while let sb = output.copyNextSampleBuffer() {
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { continue }
-            let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
-            if firstPTS == nil { firstPTS = pts }
-            return (pts - firstPTS!, pb)
+            return (CMSampleBufferGetPresentationTimeStamp(sb).seconds, pb)
         }
         if reader.status == .failed { NSLog("Glide: source read failed: \(String(describing: reader.error))") }
         return nil
     }
 
-    /// Returns the frame to show at `t` and whether it differs from the previous call's frame.
     func frame(at t: Double) -> (pb: CVPixelBuffer, changed: Bool)? {
         var changed = false
         if !started {

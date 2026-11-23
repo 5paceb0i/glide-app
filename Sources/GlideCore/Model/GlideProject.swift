@@ -13,12 +13,15 @@ public struct GlideProject {
     public var manifest: Manifest
     public var events: EventLog
     public var settings: RenderSettings
+    public var edits: ProjectEdits
 
-    public init(url: URL, manifest: Manifest, events: EventLog, settings: RenderSettings = RenderSettings()) {
+    public init(url: URL, manifest: Manifest, events: EventLog, settings: RenderSettings = RenderSettings(),
+                edits: ProjectEdits = ProjectEdits()) {
         self.url = url
         self.manifest = manifest
         self.events = events
         self.settings = settings
+        self.edits = edits
     }
 
     public var screenURL: URL { url.appendingPathComponent("screen.mov") }
@@ -37,7 +40,7 @@ public struct GlideProject {
         if FileManager.default.fileExists(atPath: sURL.path) {
             settings = try RenderSettings.decode(from: Data(contentsOf: sURL))
         }
-        return GlideProject(url: url, manifest: manifest, events: events, settings: settings)
+        return GlideProject(url: url, manifest: manifest, events: events, settings: settings, edits: loadEdits(from: url))
     }
 
     /// Creates the directory structure (project dir + cursors/).

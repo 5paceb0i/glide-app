@@ -24,7 +24,10 @@ public struct ActivityPoint: Equatable {
     public var rect: PixelRect
 }
 
-public struct ZoomSegment: Codable, Equatable {
+public struct ZoomSegment: Codable, Equatable, Identifiable {
+    public var id: String
+    /// Follow the cursor inside the viewport (deadzone) after `firstEvent`; otherwise hold `center`.
+    public var follow: Bool
     /// Time of the first / last activity in the segment.
     public var firstEvent: Double
     public var lastEvent: Double
@@ -36,6 +39,30 @@ public struct ZoomSegment: Codable, Equatable {
     public var centerX: Double
     public var centerY: Double
     public var scale: Double
+
+    public init(id: String = UUID().uuidString, follow: Bool = true, firstEvent: Double, lastEvent: Double,
+                start: Double, end: Double, bounds: PixelRect, centerX: Double, centerY: Double, scale: Double) {
+        self.id = id; self.follow = follow
+        self.firstEvent = firstEvent; self.lastEvent = lastEvent; self.start = start; self.end = end
+        self.bounds = bounds; self.centerX = centerX; self.centerY = centerY; self.scale = scale
+    }
+
+    /// A user-defined zoom: zooms in from `start`, zooms out from `end`.
+    public static func manual(id: String = UUID().uuidString, start: Double, end: Double, scale: Double,
+                              centerX: Double, centerY: Double, follow: Bool, settings: RenderSettings) -> ZoomSegment {
+        let first = min(start + settings.leadIn, end)
+        let last = max(first, end - settings.holdAfter)
+        return ZoomSegment(id: id, follow: follow, firstEvent: first, lastEvent: last, start: start, end: max(end, start),
+                           bounds: PixelRect(point: centerX, centerY), centerX: centerX, centerY: centerY, scale: scale)
+    }
+
+    /// Re-derives the internal timing after `start`/`end` were edited.
+    public func retimed(start: Double, end: Double, settings: RenderSettings) -> ZoomSegment {
+        var s = ZoomSegment.manual(id: id, start: start, end: end, scale: scale, centerX: centerX, centerY: centerY,
+                                   follow: follow, settings: settings)
+        s.bounds = bounds
+        return s
+    }
 }
 
 public struct CameraPlan {
@@ -114,7 +141,7 @@ public enum CameraPlanner {
             guard let c = cur else { return }
             let s = min(max(fitScale(c.bounds, W: W, H: H, settings: settings), 1.0), max(settings.maxZoom, 1.0))
             let center = clampCenter(x: c.bounds.midX, y: c.bounds.midY, scale: s, W: W, H: H)
-            out.append(ZoomSegment(firstEvent: c.first, lastEvent: c.last,
+            out.append(ZoomSegment(id: String(format: "auto-%.3f", c.first), follow: true, firstEvent: c.first, lastEvent: c.last,
                                    start: max(0, c.first - settings.leadIn), end: c.last + settings.holdAfter,
                                    bounds: c.bounds, centerX: center.x, centerY: center.y, scale: s))
         }
@@ -145,17 +172,30 @@ public enum CameraPlanner {
 
     // MARK: Plan
 
+    /// `manualSegments`, when non-nil, replaces automatic segmentation (user-edited zooms).
     public static func plan(events: EventLog, screenWidth W: Double, screenHeight H: Double,
-                            duration: Double, settings: RenderSettings) -> CameraPlan {
+                            duration: Double, settings: RenderSettings,
+                            manualSegments: [ZoomSegment]? = nil) -> CameraPlan {
         let events = events.onScreen(width: W, height: H)
         let cursor = CursorSmoother.smooth(events: events, duration: duration, settings: settings)
         let n = TrackIndex.gridCount(duration: duration, rate: rate)
         let dt = 1.0 / rate
 
-        let segs = settings.autoZoom
+        let segs: [ZoomSegment]
+        if let manual = manualSegments {
+            segs = manual.filter { $0.end > $0.start }.sorted { $0.start < $1.start }.map { s in
+                var s = s
+                s.scale = min(max(s.scale, 1.0), 8.0)
+                let c = clampCenter(x: s.centerX, y: s.centerY, scale: s.scale, W: W, H: H)
+                s.centerX = c.x; s.centerY = c.y
+                return s
+            }
+        } else {
+            segs = settings.autoZoom
             ? segments(points: activityPoints(events: events, screenWidth: W, screenHeight: H),
                        screenWidth: W, screenHeight: H, settings: settings)
             : []
+        }
 
         // Active interval per segment: [start, holdEnd). Pan directly to the next segment when it
         // follows soon enough; otherwise return to 1.0 after `end`.
@@ -186,7 +226,7 @@ public enum CameraPlanner {
             guard idx >= 0 else { continue }
             let seg = segs[idx]
             let s = seg.scale
-            if t >= seg.firstEvent && !cursor.isEmpty {
+            if seg.follow && t >= seg.firstEvent && !cursor.isEmpty {
                 let c = cursor.sample(at: t)
                 let safeW = W / s * settings.safeArea / 2
                 let safeH = H / s * settings.safeArea / 2

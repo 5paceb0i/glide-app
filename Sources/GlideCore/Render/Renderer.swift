@@ -12,15 +12,20 @@ public struct CanvasLayout: Equatable {
     public var contentWidth: Double
     public var contentHeight: Double
 
-    public static func compute(settings s: RenderSettings, sourceWidth: Double, sourceHeight: Double) -> CanvasLayout {
-        let W = Double(s.outputWidth), H = Double(s.outputHeight)
-        let inset = s.inset * min(W, H)
-        let availW = max(W - 2 * inset, 1), availH = max(H - 2 * inset, 1)
+    public static func compute(canvasWidth W: Double, canvasHeight H: Double, inset: Double,
+                               sourceWidth: Double, sourceHeight: Double) -> CanvasLayout {
+        let pad = inset * min(W, H)
+        let availW = max(W - 2 * pad, 1), availH = max(H - 2 * pad, 1)
         let aspect = sourceWidth / sourceHeight
         var w = availW, h = availW / aspect
         if h > availH { h = availH; w = availH * aspect }
         return CanvasLayout(canvasWidth: W, canvasHeight: H, contentX: (W - w) / 2, contentY: (H - h) / 2,
                             contentWidth: w, contentHeight: h)
+    }
+
+    public static func compute(settings s: RenderSettings, sourceWidth: Double, sourceHeight: Double) -> CanvasLayout {
+        compute(canvasWidth: Double(s.outputWidth), canvasHeight: Double(s.outputHeight), inset: s.inset,
+                sourceWidth: sourceWidth, sourceHeight: sourceHeight)
     }
 }
 
@@ -49,52 +54,57 @@ public struct FrameStats {
     public init(samples: Int) { self.samples = samples }
 }
 
-/// Renders output frames from (raw video, events, settings). Frames must be requested in
-/// non-decreasing time order (the source video is decoded sequentially).
+/// Composes output frames from (raw video, events, settings, edits). Used by both export and the
+/// live preview, so they always match.
 public final class Renderer {
-    public let settings: RenderSettings
-    public let plan: CameraPlan
-    public let layout: CanvasLayout
-    public let duration: Double
-    public let device: MTLDevice
+    public static let pixelFormat = MTLPixelFormat.bgra8Unorm
 
-    private let project: GlideProject
-    private let queue: MTLCommandQueue
+    public private(set) var settings: RenderSettings
+    public private(set) var project: GlideProject
+    public private(set) var plan: CameraPlan
+    public let device: MTLDevice
+    public let queue: MTLCommandQueue
+
+    private let source: FrameSource
     private let pipeline: MTLRenderPipelineState
     private let screenSampler: MTLSamplerState
     private let mipSampler: MTLSamplerState
     private let textureCache: CVMetalTextureCache
-    private let source: SourceFrameReader
     private let screenTex: MTLTexture
     private let srcW: Double
     private let srcH: Double
     private var cursorTextures: [String: MTLTexture] = [:]
-    private let bgTexture: MTLTexture
-    private var bgXform = SIMD4<Float>(0, 0, 0, 0)
-    private let useBackgroundImage: Bool
+    private let placeholderTexture: MTLTexture
+    private var bgImage: (path: String, texture: MTLTexture)?
+    private var hasScreenFrame = false
     private let maxSamples = 64
 
-    public init(project: GlideProject, settings: RenderSettings) async throws {
+    /// `source == nil` → a sequential file reader starting at the trim start (export).
+    public init(project: GlideProject, settings: RenderSettings, source: FrameSource? = nil,
+                device: MTLDevice? = nil) async throws {
         self.project = project
         self.settings = settings
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+        guard let device = device ?? MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw GlideError.message("Metal is not available")
         }
         self.device = device
         self.queue = queue
 
-        source = try await SourceFrameReader(url: project.screenURL)
-        srcW = Double(source.width); srcH = Double(source.height)
-        duration = project.manifest.duration
-        plan = CameraPlanner.plan(events: project.events, screenWidth: srcW, screenHeight: srcH,
-                                  duration: duration, settings: settings)
-        layout = CanvasLayout.compute(settings: settings, sourceWidth: srcW, sourceHeight: srcH)
+        srcW = Double(project.manifest.videoWidth)
+        srcH = Double(project.manifest.videoHeight)
+        if let source {
+            self.source = source
+        } else {
+            let start = project.edits.range(duration: project.manifest.duration, fps: settings.fps).start
+            self.source = try await SourceFrameReader(url: project.screenURL, startTime: start)
+        }
+        plan = project.plan(settings: settings)
 
         let library = try await device.makeLibrary(source: glideShaderSource, options: nil)
         let pd = MTLRenderPipelineDescriptor()
         pd.vertexFunction = library.makeFunction(name: "glideVertex")
         pd.fragmentFunction = library.makeFunction(name: "glideFragment")
-        pd.colorAttachments[0].pixelFormat = .bgra8Unorm
+        pd.colorAttachments[0].pixelFormat = Self.pixelFormat
         pipeline = try await device.makeRenderPipelineState(descriptor: pd)
 
         let sd = MTLSamplerDescriptor()
@@ -109,55 +119,57 @@ public final class Renderer {
         guard let cache else { throw GlideError.message("CVMetalTextureCache failed") }
         textureCache = cache
 
-        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: source.width,
-                                                          height: source.height, mipmapped: true)
+        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: project.manifest.videoWidth,
+                                                          height: project.manifest.videoHeight, mipmapped: true)
         td.usage = [.shaderRead]
         td.storageMode = .private
         guard let st = device.makeTexture(descriptor: td) else { throw GlideError.message("Texture alloc failed") }
         screenTex = st
 
         for id in Set(project.events.cursors.map(\.id)) {
-            let url = project.cursorURL(id: id)
-            if let tex = try? TextureLoading.premultipliedLinearTexture(url: url, device: device, queue: queue) {
+            if let tex = try? TextureLoading.premultipliedLinearTexture(url: project.cursorURL(id: id), device: device, queue: queue) {
                 cursorTextures[id] = tex
             } else {
                 NSLog("Glide: missing cursor sprite \(id)")
             }
         }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 1, height: 1, mipmapped: false)
+        placeholderTexture = device.makeTexture(descriptor: d)!
+        loadBackgroundImageIfNeeded()
+    }
 
-        // Background: optional image (cover-fit), else a 1×1 placeholder and a gradient preset.
-        var bg: MTLTexture?
-        if settings.background == "image", let path = settings.backgroundImagePath,
-           let tex = try? TextureLoading.premultipliedLinearTexture(url: URL(fileURLWithPath: path), device: device, queue: queue) {
-            bg = tex
-            let W = layout.canvasWidth, H = layout.canvasHeight
-            let ia = Double(tex.width) / Double(tex.height), ca = W / H
-            // uv = p * xy + zw, covering the canvas.
-            if ia > ca { // image wider: crop sides
-                let sx = (H * ia)
-                bgXform = SIMD4(Float(1 / sx), Float(1 / H), Float((sx - W) / 2 / sx), 0)
-            } else {
-                let sy = W / ia
-                bgXform = SIMD4(Float(1 / W), Float(1 / sy), 0, Float((sy - H) / 2 / sy))
-            }
-        }
-        useBackgroundImage = bg != nil
-        if let bg { bgTexture = bg } else {
-            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 1, height: 1, mipmapped: false)
-            bgTexture = device.makeTexture(descriptor: d)!
+    /// Applies new settings and/or edits (cheap: re-plans the camera; reloads a changed background image).
+    public func update(settings: RenderSettings? = nil, edits: ProjectEdits? = nil) {
+        if let settings { self.settings = settings }
+        if let edits { project.edits = edits }
+        plan = project.plan(settings: self.settings)
+        loadBackgroundImageIfNeeded()
+    }
+
+    private func loadBackgroundImageIfNeeded() {
+        guard settings.background == "image", let path = settings.backgroundImagePath else { return }
+        if bgImage?.path == path { return }
+        if let tex = try? TextureLoading.premultipliedLinearTexture(url: URL(fileURLWithPath: path), device: device, queue: queue) {
+            bgImage = (path, tex)
         }
     }
 
-    public var frameCount: Int { Exporter.frameCount(duration: duration, fps: settings.fps) }
+    // MARK: Timeline
 
-    // MARK: Per-frame geometry
+    public var outputRange: (start: Double, end: Double) {
+        project.edits.range(duration: project.manifest.duration, fps: settings.fps)
+    }
+    public var frameCount: Int { Exporter.frameCount(duration: outputRange.end - outputRange.start, fps: settings.fps) }
+    public func time(forFrame index: Int) -> Double { outputRange.start + Double(index) / settings.fps }
+
+    // MARK: Geometry
 
     private struct View {
         var originX, originY, k: Double // k = source px per output px
         var cursorOutX, cursorOutY: Double
     }
 
-    private func view(at t: Double) -> View {
+    private func view(at t: Double, _ layout: CanvasLayout) -> View {
         let cam = plan.camera.sample(at: t)
         let vw = srcW / cam.scale, vh = srcH / cam.scale
         let ox = cam.centerX - vw / 2, oy = cam.centerY - vh / 2
@@ -172,9 +184,8 @@ public final class Renderer {
     }
 
     /// Max on-screen displacement (output px) of content or cursor between two views.
-    private func motion(_ a: View, _ b: View) -> Double {
+    private func motion(_ a: View, _ b: View, _ layout: CanvasLayout) -> Double {
         var m = 0.0
-        // Track the viewport corners of `a` as seen through `b`.
         let corners = [(a.originX, a.originY), (a.originX + layout.contentWidth * a.k, a.originY + layout.contentHeight * a.k)]
         for (qx, qy) in corners {
             let ax = (qx - a.originX) / a.k, ay = (qy - a.originY) / a.k
@@ -198,9 +209,9 @@ public final class Renderer {
         return list[best]
     }
 
-    // MARK: Render
+    // MARK: Encoding
 
-    /// Renders output frame `index` (time = index / fps) into a BGRA pixel buffer.
+    /// Renders output frame `index` (time = trim start + index / fps) into a BGRA pixel buffer, synchronously.
     @discardableResult
     public func renderFrame(index: Int, into pixelBuffer: CVPixelBuffer) throws -> FrameStats {
         let (cb, stats) = try encodeFrame(index: index, into: pixelBuffer)
@@ -209,22 +220,31 @@ public final class Renderer {
         return stats
     }
 
-    /// Encodes and commits frame `index` without waiting. The pixel buffer is complete once the
-    /// returned command buffer has completed. Commands on one queue execute in order, so several
-    /// frames may be in flight.
+    /// Encodes and commits frame `index` into `pixelBuffer` without waiting. Commands on one queue
+    /// execute in order, so several frames may be in flight.
     public func encodeFrame(index: Int, into pixelBuffer: CVPixelBuffer) throws -> (MTLCommandBuffer, FrameStats) {
-        let t = Double(index) / settings.fps
         let W = CVPixelBufferGetWidth(pixelBuffer), H = CVPixelBufferGetHeight(pixelBuffer)
-
         var cvTex: CVMetalTexture?
-        CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, .bgra8Unorm, W, H, 0, &cvTex)
+        CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, Self.pixelFormat, W, H, 0, &cvTex)
         guard let cvTex, let target = CVMetalTextureGetTexture(cvTex) else { throw GlideError.message("Output texture failed") }
-
         guard let cb = queue.makeCommandBuffer() else { throw GlideError.message("No command buffer") }
+        let stats = try encode(time: time(forFrame: index), into: target, commandBuffer: cb, seed: index)
+        cb.addCompletedHandler { _ in _ = cvTex }
+        cb.commit()
+        return (cb, stats)
+    }
+
+    /// Encodes one composed frame at recording time `t` into `target` (any size; the layout adapts,
+    /// so a preview at window size matches the export at output size).
+    @discardableResult
+    public func encode(time t: Double, into target: MTLTexture, commandBuffer cb: MTLCommandBuffer, seed: Int = 0) throws -> FrameStats {
+        let W = Double(target.width), H = Double(target.height)
+        let layout = CanvasLayout.compute(canvasWidth: W, canvasHeight: H, inset: settings.inset, sourceWidth: srcW, sourceHeight: srcH)
+        let ls = min(W, H) / 1080.0
 
         // Upload a new source frame if the video advanced.
-        var srcCV: CVMetalTexture?
-        if let f = source.frame(at: t), f.changed {
+        if let f = source.frame(at: t), f.changed || !hasScreenFrame {
+            var srcCV: CVMetalTexture?
             CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, f.pb, nil, .bgra8Unorm_srgb,
                                                       CVPixelBufferGetWidth(f.pb), CVPixelBufferGetHeight(f.pb), 0, &srcCV)
             if let srcCV, let srcTex = CVMetalTextureGetTexture(srcCV), let blit = cb.makeBlitCommandEncoder() {
@@ -233,6 +253,8 @@ public final class Renderer {
                           to: screenTex, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
                 blit.generateMipmaps(for: screenTex)
                 blit.endEncoding()
+                cb.addCompletedHandler { _ in _ = srcCV }
+                hasScreenFrame = true
             }
         }
 
@@ -240,7 +262,7 @@ public final class Renderer {
         let shutter = settings.motionBlur ? settings.shutterAngle / 360.0 / settings.fps : 0
         var n = 1
         if shutter > 0 && settings.blurSamples > 1 {
-            let m = motion(view(at: t - shutter / 2), view(at: t + shutter / 2))
+            let m = motion(view(at: t - shutter / 2, layout), view(at: t + shutter / 2, layout), layout)
             // Skip blur when nothing moves; otherwise use enough samples for ≤ ~0.75 px spacing, capped.
             if m >= 0.25 { n = min(max(Int((m / 0.75).rounded(.up)) + 1, 2), min(settings.blurSamples, maxSamples)) }
         }
@@ -252,7 +274,7 @@ public final class Renderer {
         var subs = [SubSample](repeating: SubSample(), count: n)
         for i in 0..<n {
             let ti = n == 1 ? t : t + (Double(i) / Double(n - 1) - 0.5) * shutter
-            let v = view(at: ti)
+            let v = view(at: ti, layout)
             var s = SubSample()
             s.view = SIMD4(Float(v.originX), Float(v.originY), Float(v.k), Float(log2(v.k)))
             if let ev = cursorEv, let tex = cursorTex {
@@ -265,22 +287,31 @@ public final class Renderer {
         }
 
         var u = Uniforms()
-        u.canvas = SIMD4(Float(W), Float(H), Float(index % 1024), 0)
-        let sx = Double(W) / layout.canvasWidth // in case the buffer is not the settings size
-        u.content = SIMD4(Float(layout.contentX * sx), Float(layout.contentY * sx), Float(layout.contentWidth * sx), Float(layout.contentHeight * sx))
-        let ls = settings.lookScale
+        u.canvas = SIMD4(Float(W), Float(H), Float(seed % 1024), 0)
+        u.content = SIMD4(Float(layout.contentX), Float(layout.contentY), Float(layout.contentWidth), Float(layout.contentHeight))
         u.look = SIMD4(Float(settings.cornerRadius * ls), Float(settings.shadowRadius * ls), Float(settings.shadowOpacity),
                        Float(settings.shadowRadius * ls * 0.3))
         let preset = BackgroundPreset.named(settings.background)
-        u.bgFrom = SIMD4(Float(preset.from.0), Float(preset.from.1), Float(preset.from.2), useBackgroundImage ? 1 : 0)
+        let bg = settings.background == "image" ? bgImage?.texture : nil
+        u.bgFrom = SIMD4(Float(preset.from.0), Float(preset.from.1), Float(preset.from.2), bg != nil ? 1 : 0)
         u.bgTo = SIMD4(Float(preset.to.0), Float(preset.to.1), Float(preset.to.2), 0)
-        u.bgXform = bgXform
+        if let bg {
+            // uv = p * xy + zw, covering the canvas.
+            let ia = Double(bg.width) / Double(bg.height), ca = W / H
+            if ia > ca {
+                let sx = H * ia
+                u.bgXform = SIMD4(Float(1 / sx), Float(1 / H), Float((sx - W) / 2 / sx), 0)
+            } else {
+                let sy = W / ia
+                u.bgXform = SIMD4(Float(1 / W), Float(1 / sy), 0, Float((sy - H) / 2 / sy))
+            }
+        }
         u.src = SIMD4(Float(srcW), Float(srcH), Float(maxLevel), Float(n))
         u.cursorInfo = SIMD4(cursorTex != nil ? 1 : 0, 0, 0, 0)
 
         // Click ripples (frame time only; not motion-blurred).
         if settings.clickRipple {
-            let center = view(at: t)
+            let center = view(at: t, layout)
             var ripples: [SIMD4<Float>] = []
             let life = 0.45
             for c in project.events.clicks where c.phase == "down" && t >= c.t && t - c.t < life {
@@ -306,15 +337,12 @@ public final class Renderer {
         enc.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
         subs.withUnsafeBytes { enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: 1) }
         enc.setFragmentTexture(screenTex, index: 0)
-        enc.setFragmentTexture(cursorTex ?? bgTexture, index: 1)
-        enc.setFragmentTexture(bgTexture, index: 2)
+        enc.setFragmentTexture(cursorTex ?? placeholderTexture, index: 1)
+        enc.setFragmentTexture(bg ?? placeholderTexture, index: 2)
         enc.setFragmentSamplerState(screenSampler, index: 0)
         enc.setFragmentSamplerState(mipSampler, index: 1)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
-        // Keep the CoreVideo-backed textures alive until the GPU is done with them.
-        cb.addCompletedHandler { _ in _ = cvTex; _ = srcCV }
-        cb.commit()
-        return (cb, FrameStats(samples: n))
+        return FrameStats(samples: n)
     }
 }

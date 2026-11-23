@@ -11,7 +11,8 @@ options:
   --codec h264|hevc
   --no-blur             disable motion blur
   --set key=value       override any RenderSettings key (repeatable), e.g. --set maxZoom=2.5
-  --plan                print the zoom segments and exit
+  --trim START,END      override the trim range (recording seconds)
+  --plan                print the zoom segments in effect and exit
 """
 
 func fail(_ msg: String) -> Never {
@@ -58,12 +59,15 @@ do {
         settings = try RenderSettings.decode(from: JSONSerialization.data(withJSONObject: base))
     }
     project.settings = settings
+    if let tr = value("--trim") {
+        let p = tr.split(separator: ",").compactMap { Double($0) }
+        guard p.count == 2 else { fail("bad --trim \(tr)") }
+        project.edits.trimStart = p[0]; project.edits.trimEnd = p[1]
+    }
 
     if args.contains("--plan") {
-        let plan = CameraPlanner.plan(events: project.events, screenWidth: Double(project.manifest.videoWidth),
-                                      screenHeight: Double(project.manifest.videoHeight),
-                                      duration: project.manifest.duration, settings: settings)
-        for s in plan.segments {
+        print(project.edits.zooms == nil ? "automatic zooms:" : "edited zooms:")
+        for s in project.plan(settings: settings).segments {
             print(String(format: "segment %.2f–%.2f (events %.2f–%.2f) center (%.0f, %.0f) scale %.2f",
                          s.start, s.end, s.firstEvent, s.lastEvent, s.centerX, s.centerY, s.scale))
         }
@@ -79,7 +83,8 @@ do {
         var next = 0
         // Render every frame up to each still so the sequential source decode stays in step.
         for t in times {
-            let target = Int((t * settings.fps).rounded())
+            let target = Int(((t - renderer.outputRange.start) * settings.fps).rounded())
+            guard target >= 0, target < renderer.frameCount else { print("skip t=\(t): outside the trimmed range"); continue }
             var stats = FrameStats(samples: 0)
             while next <= target { stats = try renderer.renderFrame(index: next, into: pb); next += 1 }
             let cam = renderer.plan.camera.sample(at: t)
