@@ -26,7 +26,7 @@ struct EditorTimeline: View {
                 ruler(duration: duration, pps: pps, x: x)
                     .frame(height: rulerH)
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                    .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { v in preview.seek(to: time(v.location.x)) })
 
                 clipTrack(duration: duration, pps: pps, x: x, time: time)
@@ -96,28 +96,10 @@ struct EditorTimeline: View {
             }
             .frame(height: clipH)
             .allowsHitTesting(false)
-            trimHandle(at: x(r.start), leading: true, time: time)
-            trimHandle(at: x(r.end), leading: false, time: time)
+            TrimHandle(leading: true, value: r.start, px: x(r.start), height: clipH, pps: pps, preview: preview)
+            TrimHandle(leading: false, value: r.end, px: x(r.end), height: clipH, pps: pps, preview: preview)
         }
         .frame(height: clipH, alignment: .topLeading)
-    }
-
-    private func trimHandle(at px: CGFloat, leading: Bool, time: @escaping (CGFloat) -> Double) -> some View {
-        RoundedRectangle(cornerRadius: 3)
-            .fill(Color.accentColor)
-            .overlay(Capsule().fill(.white.opacity(0.9)).frame(width: 2, height: 12))
-            .frame(width: 10, height: clipH)
-            .offset(x: leading ? px - 10 : px)
-            .onHover { inside in inside ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
-            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
-                .onChanged { v in
-                    model.beginInteractive()
-                    let t = time(v.location.x)
-                    if leading { model.dragTrim(start: t) } else { model.dragTrim(end: t) }
-                    preview.seek(to: t)
-                }
-                .onEnded { _ in model.endInteractive() })
-            .help(leading ? "Trim start" : "Trim end")
     }
 
     // MARK: Zoom lane
@@ -130,7 +112,7 @@ struct EditorTimeline: View {
                 .frame(width: x(duration) - x(0), height: laneH)
                 .offset(x: x(0))
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2, coordinateSpace: .named(Self.space)) { loc in model.addZoom(at: time(loc.x)) }
+                .onTapGesture(count: 2) { loc in model.addZoom(at: time(loc.x + x(0))) }
                 .onTapGesture { model.selectedZoomID = nil }
             if model.displayedZooms.isEmpty {
                 Text("No zooms. Double-click to add one.")
@@ -145,6 +127,48 @@ struct EditorTimeline: View {
             }
         }
         .frame(height: laneH, alignment: .topLeading)
+    }
+}
+
+/// Trim handle. Uses the drag *translation* from the value at drag start (robust to layout changes
+/// while dragging, and independent of coordinate spaces).
+private struct TrimHandle: View {
+    @EnvironmentObject var model: AppModel
+    let leading: Bool
+    let value: Double
+    let px: CGFloat
+    let height: CGFloat
+    let pps: CGFloat
+    let preview: PreviewController
+    @State private var origin: Double?
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(Color.accentColor)
+            .overlay(Capsule().fill(.white.opacity(0.9)).frame(width: 2, height: 12))
+            .frame(width: 10, height: height)
+            // Wider invisible grab area, extending away from the kept range.
+            .padding(leading ? .leading : .trailing, 6)
+            .contentShape(Rectangle())
+            .offset(x: leading ? px - 16 : px)
+            .onHover { inside in inside ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { v in
+                    if origin == nil {
+                        origin = value
+                        model.beginInteractive()
+                    }
+                    guard let origin else { return }
+                    let t = origin + Double(v.translation.width / pps)
+                    if leading { model.dragTrim(start: t) } else { model.dragTrim(end: t) }
+                    let r = model.edits.range(duration: model.duration)
+                    preview.seek(to: leading ? r.start : r.end)
+                }
+                .onEnded { _ in
+                    origin = nil
+                    model.endInteractive()
+                })
+            .help(leading ? "Drag to trim the start" : "Drag to trim the end")
     }
 }
 
@@ -199,7 +223,7 @@ private struct ZoomBlock: View {
     }
 
     private func drag(dStart: Bool, dEnd: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .named(EditorTimeline.space))
+        DragGesture(minimumDistance: 2, coordinateSpace: .global)
             .onChanged { v in
                 if origin == nil {
                     origin = segment
