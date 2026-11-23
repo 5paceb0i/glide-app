@@ -163,9 +163,9 @@ final class AppModel: ObservableObject {
 
     func openInEditor(_ project: GlideProject) {
         var project = project
-        // Older edits may contain overlapping zooms; clean them up once (not an undo step).
+        // Older edits may contain overlapping zooms or zooms past the end; clean them up once (not an undo step).
         if let z = project.edits.zooms {
-            let fixed = EditOperations.normalized(z, settings: settings)
+            let fixed = EditOperations.normalized(z, settings: settings, duration: project.manifest.duration)
             if fixed != z {
                 project.edits.zooms = fixed
                 try? project.saveEdits()

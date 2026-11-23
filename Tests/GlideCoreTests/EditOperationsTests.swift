@@ -99,4 +99,12 @@ final class NormalizeTests: XCTestCase {
         for (x, y) in zip(segs, segs.dropFirst()) { XCTAssertLessThanOrEqual(x.end, y.start + 1e-12) }
         XCTAssertTrue(segs.allSatisfy { $0.end - $0.start >= EditOperations.minZoomLength })
     }
+
+    func testZoomsAreCutAtTheEndOfTheRecording() {
+        let out = EditOperations.normalized([z("a", 2, 4), z("b", 10.63, 11.98), z("c", 11.3, 12.5)], settings: s, duration: 11.45)
+        XCTAssertEqual(out.map(\.id), ["a", "b"]) // c starts 0.15 s before the end → too short, dropped
+        XCTAssertEqual(out[1].end, 11.3)            // b ends where c started
+        let single = EditOperations.normalized([z("b", 10.63, 11.98)], settings: s, duration: 11.45)
+        XCTAssertEqual(single[0].end, 11.45)
+    }
 }

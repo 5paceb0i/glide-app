@@ -54,8 +54,9 @@ extension GlideProject {
         guard settings.autoZoom else { return [] }
         let W = Double(manifest.videoWidth), H = Double(manifest.videoHeight)
         let events = self.events.onScreen(width: W, height: H)
-        return CameraPlanner.segments(points: CameraPlanner.activityPoints(events: events, screenWidth: W, screenHeight: H),
-                                      screenWidth: W, screenHeight: H, settings: settings)
+        let segs = CameraPlanner.segments(points: CameraPlanner.activityPoints(events: events, screenWidth: W, screenHeight: H),
+                                          screenWidth: W, screenHeight: H, settings: settings)
+        return EditOperations.normalized(segs, settings: settings, duration: manifest.duration)
     }
 
     public func plan(settings: RenderSettings) -> CameraPlan {

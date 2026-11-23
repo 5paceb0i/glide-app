@@ -122,7 +122,7 @@ struct EditorTimeline: View {
             }
             ForEach(model.displayedZooms) { seg in
                 ZoomBlock(segment: seg, selected: seg.id == model.selectedZoomID, edited: model.zoomsAreEdited,
-                          width: max(x(seg.end) - x(seg.start), 8), height: laneH, pps: pps, preview: preview)
+                          width: max(x(min(seg.end, duration)) - x(seg.start), 8), height: laneH, pps: pps, preview: preview)
                     .offset(x: x(seg.start))
             }
         }

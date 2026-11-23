@@ -192,8 +192,9 @@ public enum CameraPlanner {
             }
         } else {
             segs = settings.autoZoom
-            ? segments(points: activityPoints(events: events, screenWidth: W, screenHeight: H),
-                       screenWidth: W, screenHeight: H, settings: settings)
+            ? EditOperations.normalized(segments(points: activityPoints(events: events, screenWidth: W, screenHeight: H),
+                                                 screenWidth: W, screenHeight: H, settings: settings),
+                                        settings: settings, duration: duration)
             : []
         }
 

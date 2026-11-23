@@ -101,13 +101,16 @@ extension EditOperations {
     /// next one starts, and slivers shorter than `minZoomLength` are dropped. The camera already lets
     /// the later zoom take over at its start, so this only changes what the timeline shows (apart
     /// from removing zooms too short to have a visible effect).
-    public static func normalized(_ zooms: [ZoomSegment], settings: RenderSettings) -> [ZoomSegment] {
+    /// With `duration`, zooms are also cut off at the end of the recording.
+    public static func normalized(_ zooms: [ZoomSegment], settings: RenderSettings, duration: Double? = nil) -> [ZoomSegment] {
         let sorted = zooms.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
         var out: [ZoomSegment] = []
         for (i, z) in sorted.enumerated() {
             var seg = z
-            if i + 1 < sorted.count, seg.end > sorted[i + 1].start {
-                seg.end = sorted[i + 1].start
+            var limit = duration ?? .infinity
+            if i + 1 < sorted.count { limit = min(limit, sorted[i + 1].start) }
+            if seg.end > limit {
+                seg.end = limit
                 seg.lastEvent = min(seg.lastEvent, seg.end)
                 seg.firstEvent = min(seg.firstEvent, seg.lastEvent)
             }
