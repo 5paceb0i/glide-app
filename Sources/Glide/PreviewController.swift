@@ -10,6 +10,8 @@ final class PreviewController: NSObject, ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var isLoaded = false
     @Published private(set) var loadError: String?
+    /// Bumped whenever settings/edits change, so views depending on `range` refresh.
+    @Published private(set) var revision = 0
 
     let device = MTLCreateSystemDefaultDevice()
     private(set) var renderer: Renderer?
@@ -56,6 +58,7 @@ final class PreviewController: NSObject, ObservableObject {
     func update(settings: RenderSettings? = nil, edits: ProjectEdits? = nil) {
         guard let renderer else { return }
         renderer.update(settings: settings, edits: edits)
+        revision += 1
         // Keep the playhead inside the (possibly new) trim range.
         let r = renderer.outputRange
         if currentTime < r.start || currentTime > r.end { seek(to: min(max(currentTime, r.start), r.end)) }
