@@ -161,10 +161,16 @@ final class EventRecorder {
         let focuses = focus
         lock.unlock()
 
+        // Positional events outside the recorded display are dropped: other displays, and the
+        // synthetic off-screen clicks (e.g. at 20000,20000 pt) that macOS posts during menu tracking.
+        let srcW = Double(mapper.displayFrame.width) * mapper.scale, srcH = Double(mapper.displayFrame.height) * mapper.scale
+        func onDisplay(_ p: (x: Double, y: Double)) -> Bool { p.x >= -2 && p.y >= -2 && p.x <= srcW + 2 && p.y <= srcH + 2 }
+
         var log = EventLog()
         var lastBefore: Raw?
         for r in raws {
             let t = r.host - origin
+            if case .key = r.kind {} else if !onDisplay(mapper.toSource(r.location)) { continue }
             if t < 0 {
                 if case .move = r.kind { lastBefore = r }
                 continue

@@ -92,3 +92,16 @@ public struct EventLog: Codable, Equatable {
         return c
     }
 }
+
+extension EventLog {
+    /// Drops positional events outside the screen (with a small margin), e.g. synthetic
+    /// off-screen clicks macOS posts during menu tracking. Keys and cursor shapes are kept.
+    public func onScreen(width W: Double, height H: Double, margin: Double = 2) -> EventLog {
+        func ok(_ x: Double, _ y: Double) -> Bool { x >= -margin && y >= -margin && x <= W + margin && y <= H + margin }
+        var c = self
+        c.mouse = mouse.filter { ok($0.x, $0.y) }
+        c.clicks = clicks.filter { ok($0.x, $0.y) }
+        c.scrolls = scrolls.filter { ok($0.x, $0.y) }
+        return c
+    }
+}

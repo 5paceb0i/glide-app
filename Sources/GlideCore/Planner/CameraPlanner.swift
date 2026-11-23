@@ -147,6 +147,7 @@ public enum CameraPlanner {
 
     public static func plan(events: EventLog, screenWidth W: Double, screenHeight H: Double,
                             duration: Double, settings: RenderSettings) -> CameraPlan {
+        let events = events.onScreen(width: W, height: H)
         let cursor = CursorSmoother.smooth(events: events, duration: duration, settings: settings)
         let n = TrackIndex.gridCount(duration: duration, rate: rate)
         let dt = 1.0 / rate

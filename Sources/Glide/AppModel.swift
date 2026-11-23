@@ -103,6 +103,7 @@ final class AppModel: ObservableObject {
             self.project = project
             recordingStartedAt = nil
             restoreWindows()
+            phase = .idle // leave .saving first: render() refuses to start while busy
             render()
         } catch {
             self.session = nil

@@ -24,4 +24,16 @@ final class EventLogTests: XCTestCase {
         XCTAssertEqual(log.scrolls.first?.x, 0); XCTAssertEqual(log.scrolls.first?.y, 0)
         XCTAssertTrue(log.mouse.allSatisfy { $0.t >= 0 && $0.t <= 5 })
     }
+
+    func testOffDisplayAndSyntheticEventsAreDropped() {
+        let rec = EventRecorder(collectFocusRects: false)
+        let mapper = CoordinateMapper(displayFrame: CGRect(x: 0, y: 0, width: 1512, height: 982), scale: 2)
+        rec.append(.init(host: 1.0, kind: .down("left"), location: CGPoint(x: 1007, y: 18)))
+        rec.append(.init(host: 1.05, kind: .down("left"), location: CGPoint(x: 20000, y: 20000))) // menu-tracking fake
+        rec.append(.init(host: 1.1, kind: .up("left"), location: CGPoint(x: -4197, y: 18)))       // other display
+        rec.append(.init(host: 1.2, kind: .key("char"), location: CGPoint(x: 20000, y: 20000)))  // keys keep
+        let log = rec.buildLog(origin: 0, duration: 5, mapper: mapper)
+        XCTAssertEqual(log.clicks.map(\.x), [2014])
+        XCTAssertEqual(log.keys.count, 1)
+    }
 }
