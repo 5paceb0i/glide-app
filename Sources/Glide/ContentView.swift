@@ -60,7 +60,6 @@ private struct MainPane: View {
                 EditorTimeline(preview: model.preview)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .disabled(!model.preview.isLoaded)
             }
             Divider()
             statusBar

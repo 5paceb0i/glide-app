@@ -45,6 +45,8 @@ struct EditorTimeline: View {
             .coordinateSpace(name: Self.space)
         }
         .frame(height: rulerH + clipH + laneH + 2 * gap)
+        .disabled(!preview.isLoaded)
+        .opacity(preview.isLoaded ? 1 : 0.5)
     }
 
     // MARK: Ruler
