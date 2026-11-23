@@ -45,6 +45,8 @@ private struct MainPane: View {
                     VStack(spacing: 10) {
                         ProgressView(value: p).frame(width: 260)
                         Text("Rendering… \(Int(p * 100))%").font(.callout).foregroundStyle(.secondary)
+                        Button("Cancel") { model.cancelExport() }
+                            .keyboardShortcut(.cancelAction)
                     }
                     .padding(20)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -88,8 +90,7 @@ private struct MainPane: View {
 
             if model.project != nil {
                 Button { model.revealOutput() } label: { Label("Show in Finder", systemImage: "folder") }
-                Button { model.render() } label: { Label("Render MP4", systemImage: "film") }
-                    .disabled(model.isBusy)
+                ExportButtons()
             }
         }
     }
@@ -177,4 +178,23 @@ func timecode(_ t: Double) -> String {
     let t = max(t, 0)
     let m = Int(t) / 60, s = Int(t) % 60, cs = Int((t - floor(t)) * 100)
     return String(format: "%d:%02d.%02d", m, s, cs)
+}
+
+struct ExportButtons: View {
+    @EnvironmentObject var model: AppModel
+
+    private var disabled: Bool {
+        if case .rendering = model.phase { return true }
+        return model.project == nil || model.isBusy
+    }
+
+    var body: some View {
+        Button { model.export(to: .clipboard) } label: { Label("Copy Video", systemImage: "doc.on.clipboard") }
+            .help("Render and copy the video to the clipboard (⇧⌘C)")
+            .disabled(disabled)
+        Button { model.chooseExportFile() } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+            .buttonStyle(.borderedProminent)
+            .help("Render to a file (⌘E)")
+            .disabled(disabled)
+    }
 }

@@ -29,8 +29,15 @@ $B/glide-render out/fixture.glide --out out/4k.mp4 --preset 4k --codec hevc --se
 ## App
 
 `open build/Build/Products/Release/Glide.app`: grant Screen Recording + Accessibility, press Record,
-stop with ⌘⇧2 (or the menu bar item). Projects are saved to `~/Movies/Glide/*.glide` with `render.mp4` inside.
-**Open Project…** re-renders any `.glide` folder (including the fixture) with the current settings.
+stop with ⌘⇧2 (or the menu bar item). Projects are saved to `~/Movies/Glide/*.glide` and open in the editor:
+
+- live preview (space = play/pause), click/drag the ruler to scrub
+- timeline: drag trim handles; drag zoom blocks to move, drag their edges to resize, double-click the zoom lane to add one,
+  select one to change its level / follow-cursor / position (or ⌫ to delete); ⌘Z / ⇧⌘Z undo/redo
+- **Export…** (⌘E) to a file, or **Copy Video** (⇧⌘C) to render and copy the MP4 to the clipboard
+
+Edits live in `edits.json` inside the project; `glide-render` honours them (and `--trim a,b`).
+**Open Project…** (⌘O) opens any `.glide` folder, including the fixture.
 
 ## Layout
 

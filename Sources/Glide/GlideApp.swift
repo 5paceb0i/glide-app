@@ -28,6 +28,13 @@ struct GlideApp: App {
                 .keyboardShortcut("r", modifiers: [.command])
                 Button("Open Project…") { model.openProject() }
                     .keyboardShortcut("o", modifiers: [.command])
+                Divider()
+                Button("Export…") { model.chooseExportFile() }
+                    .keyboardShortcut("e", modifiers: [.command])
+                    .disabled(model.project == nil)
+                Button("Copy Video to Clipboard") { model.export(to: .clipboard) }
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                    .disabled(model.project == nil)
             }
         }
 

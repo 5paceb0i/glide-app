@@ -37,12 +37,13 @@ final class AppModel: ObservableObject {
     @Published var accessibilityGranted = Permissions.accessibility
     @Published var project: GlideProject?
     @Published var outputURL: URL?
-    @Published var outputVersion = 0
     @Published var lastRenderSummary: String?
+    /// The last finished export and the inputs it was rendered from (to skip identical re-renders).
+    var lastExport: (fingerprint: String, url: URL)?
     @Published var recordingStartedAt: Date?
 
     private var session: RecordingSession?
-    private var renderTask: Task<Void, Never>?
+    var renderTask: Task<Void, Never>?
     private var hiddenWindows: [NSWindow] = []
     private let hotKey = HotKey()
     private static let settingsKey = "renderSettings"
@@ -125,36 +126,6 @@ final class AppModel: ObservableObject {
             recordingStartedAt = nil
             restoreWindows()
             phase = .failed("Saving the recording failed: \(error)")
-        }
-    }
-
-    // MARK: Rendering
-
-    func render() {
-        guard let project, !isBusy else { return }
-        renderTask?.cancel()
-        let settings = self.settings
-        let out = project.url.appendingPathComponent("render.mp4")
-        phase = .rendering(0)
-        renderTask = Task.detached(priority: .userInitiated) { [self] in
-            do {
-                try settings.encoded().write(to: project.settingsURL, options: .atomic)
-                let stats = try await Exporter.export(project: project, settings: settings, to: out, progress: { p in
-                    Task { @MainActor in
-                        if case .rendering = self.phase { self.phase = .rendering(p) }
-                    }
-                }, isCancelled: { Task.isCancelled })
-                await MainActor.run {
-                    self.outputURL = out
-                    self.outputVersion += 1
-                    self.lastRenderSummary = String(format: "%d frames · %.1fs · rendered in %.1fs (%.1f× real time)",
-                                                    stats.frames, stats.duration, stats.wallSeconds, stats.realtimeFactor)
-                    self.phase = .ready
-                }
-            } catch is CancellationError {
-            } catch {
-                await MainActor.run { self.phase = .failed("Render failed: \(error)") }
-            }
         }
     }
 

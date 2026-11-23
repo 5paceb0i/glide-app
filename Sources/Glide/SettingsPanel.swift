@@ -57,13 +57,7 @@ struct SettingsPanel: View {
             HStack {
                 Button("Defaults") { model.settings = RenderSettings() }
                 Spacer()
-                Button {
-                    model.render()
-                } label: {
-                    Label("Re-render", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.project == nil || model.isBusy)
+                ExportButtons()
             }
             .padding(12)
         }

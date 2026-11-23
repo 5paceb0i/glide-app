@@ -11,6 +11,12 @@
 - Colour: all pixel buffers are tagged BT.709 so VideoToolbox only applies the Y'CbCr matrix (no transfer remap); blending is in linear light; output is sRGB-encoded with ±1 LSB dither.
 - 4K60 export runs ~0.9× real time on an M3 Pro, limited by the hardware encoder (GPU wait ≈ 0). 1080p60 runs ~3.3×.
 
+## Implementation notes (M2)
+
+- `edits.json`: `trimStart`/`trimEnd` and `zooms` (nil = automatic). The first edit of a zoom turns the automatic list into an explicit one; "Reset to Automatic Zooms" returns to automatic.
+- Live preview = the export `Renderer` drawing into an MTKView, fed by `PlayerFrameSource` (AVPlayer + AVPlayerItemVideoOutput). `glide-render --preview-stills` checks that path matches export (it differs only by dither noise, ~51 dB PSNR).
+- Added to M2 at the user's request: **Copy Video to Clipboard** renders to `<project>/exports/<name>.mp4` and puts the file on the pasteboard (as Finder does). An unchanged project reuses the last export.
+
 ## 0. Goal & philosophy
 
 A Screen Studio–quality recorder for macOS. Quality beats feature count.
