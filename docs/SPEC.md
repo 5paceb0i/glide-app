@@ -1,0 +1,74 @@
+# Glide: Native macOS screen recorder with auto-zoom & motion blur
+
+> Original spec (provided by the user). Build milestone by milestone; stop for review after each.
+
+## Implementation notes / deviations (M1)
+
+- Shaders are compiled at runtime from `Shaders.swift` (no metallib bundle lookup), so the framework works from CLI tools too.
+- Motion blur accumulates the N sub-samples inside one fragment-shader loop (float registers) instead of an rgba16Float accumulation texture: same result, one pass.
+- `blurSamples` is an upper bound (default 32, spec said 12). Per frame the renderer uses 1 sample when nothing moves, else enough for ≤ ~0.75 px spacing. 12 showed visible ghosting in fast zooms, and the cost difference is negligible because export is encoder-bound.
+- Minification uses Catmull-Rom on the two nearest mip levels, blended ("tri-cubic"), not plain trilinear.
+- Colour: all pixel buffers are tagged BT.709 so VideoToolbox only applies the Y'CbCr matrix (no transfer remap); blending is in linear light; output is sRGB-encoded with ±1 LSB dither.
+- 4K60 export runs ~0.9× real time on an M3 Pro, limited by the hardware encoder (GPU wait ≈ 0). 1080p60 runs ~3.3×.
+
+## 0. Goal & philosophy
+
+A Screen Studio–quality recorder for macOS. Quality beats feature count.
+
+**Core principle: nothing is baked in at record time.** We record:
+1. the raw screen **without the cursor**, at native Retina resolution;
+2. a timestamped **event log** (mouse, clicks, scroll, key activity, cursor-shape changes), on the **same clock** as the video frames.
+
+Then a deterministic **renderer** composes the final video: a virtual camera (auto-zoom/pan), a smoothed, re-drawn cursor, a background, rounded corners, a shadow and motion blur. Every effect is a pure function of (raw video, events, settings), so it can be edited and re-rendered.
+
+## 1. Tech stack & constraints
+
+- Swift, SwiftUI + AppKit where needed. Swift 5 language mode. Minimum macOS 14.0. Apple Silicon first.
+- ScreenCaptureKit, AVFoundation, CoreMedia, CoreVideo, Metal, CoreGraphics. No Electron, no web views, no ffmpeg in the app.
+- XcodeGen (`project.yml`); builds via `xcodebuild`.
+- Stable signing identity (Apple Development) so permissions persist.
+
+Targets: `GlideCore` (framework), `Glide` (app), `glide-render` (CLI), `glide-fixture` (CLI), `GlideCoreTests`.
+
+## 2. Project format
+
+```
+MyRecording.glide/
+  manifest.json   screen.mov (raw, no cursor)   events.json   cursors/<hash>.png   settings.json (optional)
+```
+events.json: times in seconds relative to the first video frame PTS; positions in source-pixel coords, top-left origin.
+Keys store only `kind`, never characters. `focusRects` from the Accessibility API (optional).
+
+## 3. Capture
+
+- SCK: display under the mouse, exclude Glide's windows, native pixel size, 60 fps max, no cursor, BGRA, sRGB, queueDepth 8. Only `.complete` frames; VFR; keep real PTS. HEVC ~0.15–0.25 bpp/frame.
+- Event tap (listen-only) on its own thread; timestamp with `CMClockGetHostTimeClock`; convert `(loc − display.origin) × scale`.
+- Cursor shapes: poll `NSCursor.currentSystem` ~30 Hz, save unique PNGs + hotspot.
+- Permissions: Accessibility + Screen Recording, with onboarding and deep links.
+
+## 4. Camera planner
+
+- 240 Hz tracks. Cursor: critically damped spring (ω 28), blend to the exact click position within ~80 ms of each click.
+- Activity (clicks, scrolls, keys, drags) → clusters (mergeGap 1.5 s, must fit at minZoom 1.4) → target rect padded 15% W, scale clamp(…, 1, maxZoom 2). leadIn 0.35 s, holdAfter 1.0 s, zoomOutGap 2.5 s, deadzone follow (safe area 70%), clamp to screen.
+- Camera: critically damped springs on (cx, cy, log s), ω 9 pan / 7 zoom.
+- Tests: single click, merge, split, bounds, determinism.
+
+## 5. Renderer (Metal)
+
+Canvas 1920×1080@60 default (4K, 1440p, vertical presets). Background gradient/image, content inset 7%, corner radius 14 px @1080p, SDF shadow. Mipmapped source, bicubic magnification. Cursor sprite scaled by cursorScale (1.5) × zoom. Motion blur: N sub-samples over a 180° shutter, skipped when static. Export H.264/HEVC with BT.709 tags, constant 60 fps, faster than real time at 1080p. One code path for preview and export.
+
+## 6. App UI (M1)
+
+Record/Stop, menu bar item, ⌘⇧2 to stop, hide windows while recording, save to ~/Movies/Glide, auto-render, AVPlayerView, settings sliders + Re-render, permissions onboarding.
+
+## 7. Milestones
+
+- **M1: prove the quality** (fixture, planner + tests, renderer + export, capture, minimal UI).
+  Acceptance: crisp fixture frames, blur only in motion, AA corners, no out-of-bounds; a real 30 s recording whose zooms/cursor land on click targets on Retina; output duration = recording ±1 frame, no dropped/duplicated frames.
+- **M2: editing**: timeline with editable zoom segments, trim, live MTKView preview with scrubbing, undo.
+- **M3: audio & webcam**: system audio + mic, A/V sync clap test, webcam overlay track.
+- **M4: polish**: click effects, keystroke overlay (opt-in), backgrounds, window/area recording, multi-display, ProRes/GIF, social presets, P3, long recordings, crash-safe writes.
+
+## 8. Working rules
+
+Step by step; build + test + summarize after each step; verify visually with extracted frames; GlideCore has no UI code; all tunables in `RenderSettings`; ask the user for things only they can do (permissions, signing, physical recording); no third-party deps without asking; commit after each working step.
