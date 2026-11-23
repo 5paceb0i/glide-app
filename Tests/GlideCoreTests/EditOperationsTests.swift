@@ -71,3 +71,32 @@ final class EditOperationsTests: XCTestCase {
         XCTAssertFalse(h.canRedo)
     }
 }
+
+final class NormalizeTests: XCTestCase {
+    let s = RenderSettings()
+    func z(_ id: String, _ a: Double, _ b: Double) -> ZoomSegment {
+        .manual(id: id, start: a, end: b, scale: 2, centerX: 100, centerY: 100, follow: true, settings: s)
+    }
+
+    func testOverlapsAreClampedAndSliversDropped() {
+        let out = EditOperations.normalized([z("b", 4.80, 6.15), z("a", 4.73, 6.08), z("c", 7, 9), z("d", 8.5, 10)], settings: s)
+        XCTAssertEqual(out.map(\.id), ["b", "c", "d"]) // "a" became 0.07 s long → dropped
+        XCTAssertEqual(out[1].end, 8.5)                // c ends where d starts
+        for (x, y) in zip(out, out.dropFirst()) { XCTAssertLessThanOrEqual(x.end, y.start) }
+    }
+
+    func testAutoSegmentsNeverOverlap() {
+        // Clicks alternating between two far-apart spots (separate segments, close in time).
+        var clicks: [ClickEvent] = []
+        for i in 0..<6 {
+            let t = 1.0 + Double(i) * 0.4
+            clicks.append(ClickEvent(t: t, x: i % 2 == 0 ? 200 : 2600, y: i % 2 == 0 ? 200 : 1600))
+        }
+        let ev = EventLog(mouse: [MouseEvent(t: 0, x: 200, y: 200)], clicks: clicks)
+        let segs = CameraPlanner.segments(points: CameraPlanner.activityPoints(events: ev, screenWidth: 2880, screenHeight: 1800),
+                                          screenWidth: 2880, screenHeight: 1800, settings: s)
+        XCTAssertFalse(segs.isEmpty)
+        for (x, y) in zip(segs, segs.dropFirst()) { XCTAssertLessThanOrEqual(x.end, y.start + 1e-12) }
+        XCTAssertTrue(segs.allSatisfy { $0.end - $0.start >= EditOperations.minZoomLength })
+    }
+}

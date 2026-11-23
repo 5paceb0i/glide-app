@@ -158,7 +158,7 @@ public enum CameraPlanner {
             cur = (p.t, p.t, p.rect)
         }
         finish()
-        return out
+        return EditOperations.normalized(out, settings: settings)
     }
 
     // MARK: Geometry

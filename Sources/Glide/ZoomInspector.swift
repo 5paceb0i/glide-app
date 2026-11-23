@@ -35,7 +35,7 @@ struct ZoomInspector: View {
                         .monospacedDigit().foregroundStyle(.secondary)
                     Spacer()
                     Button(role: .destructive) { model.deleteZoom(id: seg.id) } label: { Label("Delete", systemImage: "trash") }
-                        .keyboardShortcut(.delete, modifiers: [])
+                        .help("Delete this zoom (⌫)")
                 }
             }
         } else {

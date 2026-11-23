@@ -95,3 +95,24 @@ public struct EditHistory {
         return next
     }
 }
+
+extension EditOperations {
+    /// Makes a zoom list non-overlapping in time: sorted by start, each zoom ends no later than the
+    /// next one starts, and slivers shorter than `minZoomLength` are dropped. The camera already lets
+    /// the later zoom take over at its start, so this only changes what the timeline shows (apart
+    /// from removing zooms too short to have a visible effect).
+    public static func normalized(_ zooms: [ZoomSegment], settings: RenderSettings) -> [ZoomSegment] {
+        let sorted = zooms.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+        var out: [ZoomSegment] = []
+        for (i, z) in sorted.enumerated() {
+            var seg = z
+            if i + 1 < sorted.count, seg.end > sorted[i + 1].start {
+                seg.end = sorted[i + 1].start
+                seg.lastEvent = min(seg.lastEvent, seg.end)
+                seg.firstEvent = min(seg.firstEvent, seg.lastEvent)
+            }
+            if seg.end - seg.start >= minZoomLength { out.append(seg) }
+        }
+        return out
+    }
+}

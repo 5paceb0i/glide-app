@@ -67,6 +67,22 @@ final class AppModel: ObservableObject {
         hotKey.action = { [weak self] in
             Task { @MainActor in await self?.stopRecording() }
         }
+        installDeleteKeyMonitor()
+    }
+
+    /// Delete / forward-delete removes the selected zoom (unless a text field is being edited).
+    private func installDeleteKeyMonitor() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 51 || event.keyCode == 117,
+                  event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+                  !(NSApp.keyWindow?.firstResponder is NSText) else { return event }
+            let handled: Bool = MainActor.assumeIsolated {
+                guard let self, let id = self.selectedZoomID, self.project != nil else { return false }
+                self.deleteZoom(id: id)
+                return true
+            }
+            return handled ? nil : event
+        }
     }
 
     private func persistSettings() {
@@ -146,6 +162,15 @@ final class AppModel: ObservableObject {
     }
 
     func openInEditor(_ project: GlideProject) {
+        var project = project
+        // Older edits may contain overlapping zooms; clean them up once (not an undo step).
+        if let z = project.edits.zooms {
+            let fixed = EditOperations.normalized(z, settings: settings)
+            if fixed != z {
+                project.edits.zooms = fixed
+                try? project.saveEdits()
+            }
+        }
         self.project = project
         outputURL = nil
         resetEditingState(edits: project.edits)

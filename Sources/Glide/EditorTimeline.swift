@@ -181,7 +181,14 @@ private struct ZoomBlock: View {
             .gesture(drag(dStart: true, dEnd: true))
             .overlay(alignment: .leading) { edgeHandle.gesture(drag(dStart: true, dEnd: false)) }
             .overlay(alignment: .trailing) { edgeHandle.gesture(drag(dStart: false, dEnd: true)) }
-            .help(edited ? "Drag to move, drag edges to resize" : "Automatic zoom. Dragging turns zooms into editable ones.")
+            .contextMenu {
+                Button("Delete Zoom") { model.deleteZoom(id: segment.id) }
+                Button(segment.follow ? "Use Fixed Position" : "Follow Cursor") {
+                    model.updateZoom(id: segment.id, interactive: false) { $0.follow.toggle() }
+                }
+            }
+            .help(edited ? "Click to select, ⌫ to delete. Drag to move, drag edges to resize."
+                         : "Automatic zoom. Click to select, ⌫ to delete. Editing turns zooms into an editable list.")
     }
 
     private var edgeHandle: some View {
