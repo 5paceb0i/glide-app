@@ -102,9 +102,9 @@ do {
         }
     }
     FileHandle.standardError.write("\n".data(using: .utf8)!)
-    print(String(format: "Wrote %@: %d frames, %.3fs, %dx%d@%.0f, rendered in %.2fs (%.1f× real time), avg blur samples %.2f",
+    print(String(format: "Wrote %@: %d frames, %.3fs, %dx%d@%.0f, rendered in %.2fs (%.1f× real time), avg blur samples %.2f (gpu wait %.2fs, encoder wait %.2fs)",
                  out, stats.frames, stats.duration, settings.outputWidth, settings.outputHeight, settings.fps,
-                 stats.wallSeconds, stats.realtimeFactor, stats.averageSamples))
+                 stats.wallSeconds, stats.realtimeFactor, stats.averageSamples, stats.gpuWait, stats.encoderWait))
 } catch {
     fail("error: \(error)")
 }

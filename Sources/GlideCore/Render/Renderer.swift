@@ -203,6 +203,16 @@ public final class Renderer {
     /// Renders output frame `index` (time = index / fps) into a BGRA pixel buffer.
     @discardableResult
     public func renderFrame(index: Int, into pixelBuffer: CVPixelBuffer) throws -> FrameStats {
+        let (cb, stats) = try encodeFrame(index: index, into: pixelBuffer)
+        cb.waitUntilCompleted()
+        if let err = cb.error { throw err }
+        return stats
+    }
+
+    /// Encodes and commits frame `index` without waiting. The pixel buffer is complete once the
+    /// returned command buffer has completed. Commands on one queue execute in order, so several
+    /// frames may be in flight.
+    public func encodeFrame(index: Int, into pixelBuffer: CVPixelBuffer) throws -> (MTLCommandBuffer, FrameStats) {
         let t = Double(index) / settings.fps
         let W = CVPixelBufferGetWidth(pixelBuffer), H = CVPixelBufferGetHeight(pixelBuffer)
 
@@ -302,10 +312,9 @@ public final class Renderer {
         enc.setFragmentSamplerState(mipSampler, index: 1)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
+        // Keep the CoreVideo-backed textures alive until the GPU is done with them.
+        cb.addCompletedHandler { _ in _ = cvTex; _ = srcCV }
         cb.commit()
-        cb.waitUntilCompleted()
-        if let err = cb.error { throw err }
-        _ = srcCV
-        return FrameStats(samples: n)
+        return (cb, FrameStats(samples: n))
     }
 }

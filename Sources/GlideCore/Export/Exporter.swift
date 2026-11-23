@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreVideo
+import Metal
 import VideoToolbox
 
 public struct ExportStats {
@@ -7,6 +8,9 @@ public struct ExportStats {
     public var duration: Double
     public var wallSeconds: Double
     public var averageSamples: Double
+    /// Seconds spent waiting for the GPU, and for the encoder to accept frames.
+    public var gpuWait: Double = 0
+    public var encoderWait: Double = 0
     public var realtimeFactor: Double { duration / max(wallSeconds, 1e-9) }
 }
 
@@ -66,8 +70,31 @@ public enum Exporter {
         func pts(_ i: Int) -> CMTime { CMTime(value: CMTimeValue((Double(i) * Double(timescale) / settings.fps).rounded()), timescale: timescale) }
 
         var totalSamples = 0
+        var gpuWait = 0.0, encoderWait = 0.0
+        var inFlight: [(index: Int, cb: MTLCommandBuffer, pb: CVPixelBuffer)] = []
+        let maxInFlight = 3
+
+        func appendOldest() throws {
+            let f = inFlight.removeFirst()
+            let w0 = Date()
+            f.cb.waitUntilCompleted()
+            gpuWait += Date().timeIntervalSince(w0)
+            let w1 = Date()
+            if let err = f.cb.error { throw err }
+            while !input.isReadyForMoreMediaData {
+                if writer.status == .failed { throw writer.error ?? GlideError.message("Writer failed") }
+                usleep(500)
+            }
+            encoderWait += Date().timeIntervalSince(w1)
+            guard adaptor.append(f.pb, withPresentationTime: pts(f.index)) else {
+                throw writer.error ?? GlideError.message("Append failed at frame \(f.index)")
+            }
+            if f.index % 30 == 0 || f.index == count - 1 { progress?(Double(f.index + 1) / Double(count)) }
+        }
+
         for i in 0..<count {
             if isCancelled?() == true {
+                inFlight.forEach { $0.cb.waitUntilCompleted() }
                 writer.cancelWriting()
                 throw CancellationError()
             }
@@ -76,23 +103,18 @@ public enum Exporter {
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pbOut)
             guard let pb = pbOut else { throw GlideError.message("Pixel buffer alloc failed") }
             ColorTags.apply709(pb)
-            let stats = try renderer.renderFrame(index: i, into: pb)
+            let (cb, stats) = try renderer.encodeFrame(index: i, into: pb)
             totalSamples += stats.samples
-            while !input.isReadyForMoreMediaData {
-                if writer.status == .failed { throw writer.error ?? GlideError.message("Writer failed") }
-                usleep(500)
-            }
-            guard adaptor.append(pb, withPresentationTime: pts(i)) else {
-                throw writer.error ?? GlideError.message("Append failed at frame \(i)")
-            }
-            if i % 30 == 0 || i == count - 1 { progress?(Double(i + 1) / Double(count)) }
+            inFlight.append((i, cb, pb))
+            if inFlight.count >= maxInFlight { try appendOldest() }
         }
+        while !inFlight.isEmpty { try appendOldest() }
         input.markAsFinished()
         writer.endSession(atSourceTime: pts(count))
         await writer.finishWriting()
         if writer.status != .completed { throw writer.error ?? GlideError.message("Export failed") }
         return ExportStats(frames: count, duration: Double(count) / settings.fps,
                            wallSeconds: Date().timeIntervalSince(start),
-                           averageSamples: Double(totalSamples) / Double(count))
+                           averageSamples: Double(totalSamples) / Double(count), gpuWait: gpuWait, encoderWait: encoderWait)
     }
 }
