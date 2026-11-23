@@ -53,7 +53,8 @@ public struct RenderSettings: Codable, Equatable {
 
     // MARK: Motion blur
     public var motionBlur = true
-    public var blurSamples = 12
+    /// Upper bound; the renderer picks 1…blurSamples per frame so sub-samples are ≤ ~0.75 px apart.
+    public var blurSamples = 32
     public var shutterAngle = 180.0
 
     public init() {}

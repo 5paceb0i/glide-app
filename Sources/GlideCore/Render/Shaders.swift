@@ -1,0 +1,179 @@
+// Metal shader source, compiled at runtime (keeps GlideCore free of bundle-resource lookups so the
+// same framework works from the app and from command-line tools).
+//
+// One full-screen pass per output frame:
+//   background (gradient/image) → drop shadow → rounded-rect content mask →
+//   content = average over N shutter sub-samples of (screen under camera + cursor sprite) → ripples →
+//   linear → sRGB encode + dither.
+// All blending happens in linear light. The screen texture is *_srgb so sampling and mip generation
+// are linear; the cursor sprite is premultiplied linear rgba16Float.
+
+let glideShaderSource = #"""
+#include <metal_stdlib>
+using namespace metal;
+
+struct Uniforms {
+    float4 canvas;      // w, h, frameIndex, unused
+    float4 content;     // x, y, w, h (output px)
+    float4 look;        // cornerRadius, shadowRadius, shadowOpacity, shadowOffsetY
+    float4 bgFrom;      // sRGB-encoded rgb, bgMode (0 gradient, 1 image)
+    float4 bgTo;        // sRGB-encoded rgb
+    float4 bgXform;     // image cover mapping: uv = p * xy + zw
+    float4 src;         // srcW, srcH, maxMipLevel, sampleCount
+    float4 cursorInfo;  // hasCursor, unused…
+    float4 ripple[4];   // x, y (output px), radius, alpha
+    float4 rippleInfo;  // count, ring width (px)
+};
+
+struct SubSample {
+    float4 view;    // viewport origin x, y (source px), k = source px per output px, screen lod
+    float4 cursor;  // sprite top-left x, y, w, h (output px)
+    float4 extra;   // cursor lod
+};
+
+struct VOut { float4 pos [[position]]; };
+
+vertex VOut glideVertex(uint vid [[vertex_id]]) {
+    float2 uv = float2((vid << 1) & 2, vid & 2);
+    VOut o;
+    o.pos = float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    return o;
+}
+
+static float3 srgbToLinear(float3 c) {
+    return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
+}
+
+static float3 linearToSrgb(float3 c) {
+    c = clamp(c, 0.0, 1.0);
+    return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308);
+}
+
+static float roundedRectSDF(float2 p, float4 r, float rad) {
+    float2 h = r.zw * 0.5;
+    float2 q = abs(p - (r.xy + h)) - h + rad;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
+}
+
+static float hash12(float2 p) {
+    float3 p3 = fract(float3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+// Catmull-Rom bicubic with 9 bilinear taps (needs a linear-filtering sampler).
+static float4 catmullRom(texture2d<float> tex, sampler s, float2 uv, uint lvl) {
+    float2 size = float2(tex.get_width(lvl), tex.get_height(lvl));
+    float2 samplePos = uv * size;
+    float2 texPos1 = floor(samplePos - 0.5) + 0.5;
+    float2 f = samplePos - texPos1;
+    float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    float2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    float2 w3 = f * f * (-0.5 + 0.5 * f);
+    float2 w12 = w1 + w2;
+    float2 off12 = w2 / w12;
+    float2 t0 = (texPos1 - 1.0) / size;
+    float2 t3 = (texPos1 + 2.0) / size;
+    float2 t12 = (texPos1 + off12) / size;
+    float l = float(lvl);
+    float4 r = 0.0;
+    r += tex.sample(s, float2(t0.x,  t0.y),  level(l)) * w0.x  * w0.y;
+    r += tex.sample(s, float2(t12.x, t0.y),  level(l)) * w12.x * w0.y;
+    r += tex.sample(s, float2(t3.x,  t0.y),  level(l)) * w3.x  * w0.y;
+    r += tex.sample(s, float2(t0.x,  t12.y), level(l)) * w0.x  * w12.y;
+    r += tex.sample(s, float2(t12.x, t12.y), level(l)) * w12.x * w12.y;
+    r += tex.sample(s, float2(t3.x,  t12.y), level(l)) * w3.x  * w12.y;
+    r += tex.sample(s, float2(t0.x,  t3.y),  level(l)) * w0.x  * w3.y;
+    r += tex.sample(s, float2(t12.x, t3.y),  level(l)) * w12.x * w3.y;
+    r += tex.sample(s, float2(t3.x,  t3.y),  level(l)) * w3.x  * w3.y;
+    return r;
+}
+
+// Magnifying: bicubic on level 0. Minifying: bicubic on the two nearest mip levels, blended
+// (a sharper "tri-cubic" alternative to trilinear).
+static float3 sampleScreen(texture2d<float> tex, sampler s, float2 uv, float lod, float maxLevel) {
+    if (lod <= 0.0) return clamp(catmullRom(tex, s, uv, 0).rgb, 0.0, 1.0);
+    float l0 = min(floor(lod), maxLevel);
+    float l1 = min(l0 + 1.0, maxLevel);
+    float f = lod - floor(lod);
+    float3 a = clamp(catmullRom(tex, s, uv, uint(l0)).rgb, 0.0, 1.0);
+    if (f < 0.002 || l1 == l0) return a;
+    float3 b = clamp(catmullRom(tex, s, uv, uint(l1)).rgb, 0.0, 1.0);
+    return mix(a, b, f);
+}
+
+static float4 sampleCursor(texture2d<float> tex, sampler s, float2 uv, float lod) {
+    if (lod <= 0.0) {
+        float4 c = clamp(catmullRom(tex, s, uv, 0), 0.0, 1.0);
+        c.rgb = min(c.rgb, c.a);
+        return c;
+    }
+    return tex.sample(s, uv, level(lod));
+}
+
+fragment float4 glideFragment(VOut in [[stage_in]],
+                              constant Uniforms& u [[buffer(0)]],
+                              constant SubSample* subs [[buffer(1)]],
+                              texture2d<float> screen [[texture(0)]],
+                              texture2d<float> cursorTex [[texture(1)]],
+                              texture2d<float> bgTex [[texture(2)]],
+                              sampler screenSampler [[sampler(0)]],
+                              sampler mipSampler [[sampler(1)]]) {
+    float2 p = in.pos.xy;
+
+    // Background.
+    float3 col;
+    if (u.bgFrom.w > 0.5) {
+        col = bgTex.sample(mipSampler, p * u.bgXform.xy + u.bgXform.zw).rgb;
+    } else {
+        float t = clamp((p.x / u.canvas.x) * 0.6 + (p.y / u.canvas.y) * 0.4, 0.0, 1.0);
+        col = srgbToLinear(mix(u.bgFrom.rgb, u.bgTo.rgb, t));
+    }
+
+    // Soft drop shadow under the content rect.
+    float R = max(u.look.y, 1.0);
+    float sd = roundedRectSDF(p - float2(0.0, u.look.w), u.content, u.look.x);
+    float sh = 1.0 - smoothstep(-0.35 * R, R, sd);
+    col *= 1.0 - u.look.z * sh * sh;
+
+    // Content (anti-aliased rounded-rect mask).
+    float d = roundedRectSDF(p, u.content, u.look.x);
+    float cov = clamp(0.5 - d, 0.0, 1.0);
+    if (cov > 0.0) {
+        float2 local = p - u.content.xy;
+        float2 srcSize = u.src.xy;
+        int n = int(u.src.w);
+        bool hasCursor = u.cursorInfo.x > 0.5;
+        float3 acc = 0.0;
+        for (int i = 0; i < n; i++) {
+            SubSample ss = subs[i];
+            float2 srcPx = ss.view.xy + local * ss.view.z;
+            float3 c = sampleScreen(screen, screenSampler, srcPx / srcSize, ss.view.w, u.src.z);
+            if (hasCursor) {
+                float2 cuv = (p - ss.cursor.xy) / ss.cursor.zw;
+                if (all(cuv >= 0.0) && all(cuv <= 1.0)) {
+                    float4 cc = sampleCursor(cursorTex, mipSampler, cuv, ss.extra.x);
+                    c = cc.rgb + c * (1.0 - cc.a);
+                }
+            }
+            acc += c;
+        }
+        float3 content = acc / float(max(n, 1));
+
+        // Click ripples.
+        int rc = int(u.rippleInfo.x);
+        for (int i = 0; i < rc; i++) {
+            float4 r = u.ripple[i];
+            float dist = abs(length(p - r.xy) - r.z);
+            float ring = 1.0 - smoothstep(u.rippleInfo.y * 0.5 - 0.75, u.rippleInfo.y * 0.5 + 0.75, dist);
+            content = mix(content, float3(1.0), ring * r.w);
+        }
+        col = mix(col, content, cov);
+    }
+
+    // Encode to sRGB with ±1 LSB triangular dither (avoids gradient banding).
+    float noise = hash12(p + u.canvas.z * 17.0) + hash12(p.yx * 1.37 + u.canvas.z * 7.0) - 1.0;
+    return float4(linearToSrgb(col) + noise / 255.0, 1.0);
+}
+"""#

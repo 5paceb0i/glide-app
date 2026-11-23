@@ -7,6 +7,6 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(s.maxZoom, 3.0)
         XCTAssertEqual(s.codec, "hevc")
         XCTAssertEqual(s.minZoom, RenderSettings().minZoom)
-        XCTAssertEqual(s.blurSamples, 12)
+        XCTAssertEqual(s.blurSamples, RenderSettings().blurSamples)
     }
 }
