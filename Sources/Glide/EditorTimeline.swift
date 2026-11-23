@@ -110,10 +110,10 @@ struct EditorTimeline: View {
             RoundedRectangle(cornerRadius: 6)
                 .fill(Color.secondary.opacity(0.08))
                 .frame(width: x(duration) - x(0), height: laneH)
-                .offset(x: x(0))
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { loc in model.addZoom(at: time(loc.x + x(0))) }
                 .onTapGesture { model.selectedZoomID = nil }
+                .offset(x: x(0)) // last, after the gestures (see TrimHandle)
             if model.displayedZooms.isEmpty {
                 Text("No zooms. Double-click to add one.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -150,7 +150,6 @@ private struct TrimHandle: View {
             // Wider invisible grab area, extending away from the kept range.
             .padding(leading ? .leading : .trailing, 6)
             .contentShape(Rectangle())
-            .offset(x: leading ? px - 16 : px)
             .onHover { inside in inside ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { v in
@@ -169,6 +168,9 @@ private struct TrimHandle: View {
                     model.endInteractive()
                 })
             .help(leading ? "Drag to trim the start" : "Drag to trim the end")
+            // Must stay last: .offset moves drawing but not layout, and gestures attached after an
+            // offset hit-test at the un-offset position.
+            .offset(x: leading ? px - 16 : px)
     }
 }
 
