@@ -1,9 +1,48 @@
-import SwiftUI
 import GlideCore
+import SwiftUI
 
 @main
 struct GlideApp: App {
+    @StateObject private var model = AppModel()
+
     var body: some Scene {
-        Window("Glide", id: "main") { Text("Glide").padding() }
+        Window("Glide", id: "main") {
+            ContentView()
+                .environmentObject(model)
+                .frame(minWidth: 900, minHeight: 600)
+        }
+        .defaultSize(width: 1100, height: 720)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button(model.isRecording ? "Stop Recording" : "Record") {
+                    Task { await model.toggleRecording() }
+                }
+                .keyboardShortcut("r", modifiers: [.command])
+                Button("Open Project…") { model.openProject() }
+                    .keyboardShortcut("o", modifiers: [.command])
+            }
+        }
+
+        MenuBarExtra {
+            MenuBarContent().environmentObject(model)
+        } label: {
+            Image(systemName: model.isRecording ? "record.circle.fill" : "record.circle")
+        }
+    }
+}
+
+private struct MenuBarContent: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if model.isRecording {
+            Button("Stop Recording  (⌘⇧2)") { Task { await model.stopRecording() } }
+        } else {
+            Button("Record") { Task { await model.startRecording() } }
+                .disabled(model.isBusy)
+        }
+        Divider()
+        Button("Show Glide") { model.showMainWindow() }
+        Button("Quit Glide") { NSApp.terminate(nil) }
     }
 }
