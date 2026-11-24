@@ -284,7 +284,7 @@ private struct ZoomBlock: View {
                     Image(systemName: segment.follow ? "cursorarrow.motionlines" : "scope")
                     Text(String(format: "%.1f×", segment.scale))
                 }
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: 10, weight: .regular))
                 .foregroundStyle(.white)
                 .padding(.leading, 9)
                 .lineLimit(1)
@@ -377,7 +377,7 @@ private struct ClipBlock: View {
             .overlay(alignment: .leading) {
                 Label("Clip", systemImage: "film")
                     .labelStyle(TightLabelStyle())
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 10.5, weight: .regular))
                     .foregroundStyle(.white.opacity(0.9))
                     .padding(.leading, 12)
                     .opacity(width > 120 ? 1 : 0)
@@ -386,7 +386,7 @@ private struct ClipBlock: View {
                 if speed != 1 {
                     Label(speedLabel(speed), systemImage: "hare.fill")
                         .labelStyle(TightLabelStyle())
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 10, weight: .regular))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Capsule().fill(.black.opacity(0.35)))

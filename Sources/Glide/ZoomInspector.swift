@@ -172,13 +172,14 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: selected ? .medium : .regular).monospacedDigit())
-                .foregroundStyle(selected ? Color.white : Color.primary)
+                .font(.system(size: 12, weight: .regular).monospacedDigit())
+                .foregroundStyle(selected ? Color.primary : Theme.textMuted)
                 .frame(maxWidth: .infinity)
                 .frame(height: 26)
                 .background(RoundedRectangle(cornerRadius: 7)
-                    .fill(selected ? Theme.accent : hovering ? Theme.hover : Theme.canvas.opacity(0.5)))
-                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? .clear : Theme.border))
+                    .fill(selected ? Theme.accentSoft : hovering ? Theme.hover : Theme.canvas.opacity(0.5)))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? Theme.accent : Theme.border,
+                                                                         lineWidth: selected ? 1.5 : 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
