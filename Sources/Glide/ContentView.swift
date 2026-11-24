@@ -82,6 +82,8 @@ private struct MainPane: View {
             .tint(model.isRecording ? .gray : .red)
             .disabled(model.phase == .starting || model.phase == .saving)
 
+            RecordingSources()
+
             Button("Open Project…") { model.openProject() }
                 .disabled(model.isBusy)
 

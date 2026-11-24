@@ -40,6 +40,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Glide
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.video
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Glide records your microphone when you turn it on for a recording."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Glide records your camera when you turn on the webcam for a recording."
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"

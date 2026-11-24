@@ -22,6 +22,10 @@ public struct Manifest: Codable, Equatable {
     /// Recording duration in seconds, from the first frame to stop.
     public var duration: Double
     public var colorSpace: String
+    /// Recorded audio tracks (system audio, microphone). Nil/empty = silent recording (M1/M2 projects).
+    public var audio: [MediaTrack]? = nil
+    /// Recorded webcam video, if any.
+    public var webcam: MediaTrack? = nil
 
     public init(version: Int = 1, displayID: UInt32, displayX: Double, displayY: Double,
                 displayWidth: Double, displayHeight: Double, scaleFactor: Double,
@@ -41,4 +45,24 @@ public struct Manifest: Codable, Equatable {
         self.duration = duration
         self.colorSpace = colorSpace
     }
+}
+
+/// A media file recorded alongside the screen, placed on the recording timeline.
+public struct MediaTrack: Codable, Equatable {
+    /// "system" | "mic" | "webcam"
+    public var kind: String
+    /// File name inside the project directory.
+    public var file: String
+    /// Recording time (seconds relative to the first screen frame) of the file's time 0.
+    public var startTime: Double
+    public var deviceName: String?
+
+    public init(kind: String, file: String, startTime: Double, deviceName: String? = nil) {
+        self.kind = kind; self.file = file; self.startTime = startTime; self.deviceName = deviceName
+    }
+}
+
+extension Manifest {
+    public var audioTracks: [MediaTrack] { audio ?? [] }
+    public func audioTrack(_ kind: String) -> MediaTrack? { audioTracks.first { $0.kind == kind } }
 }

@@ -3,13 +3,16 @@ import CoreMedia
 import ScreenCaptureKit
 
 /// Captures one display without the cursor via ScreenCaptureKit and writes HEVC with the real
-/// (variable) frame timestamps. Sample PTS are on the host-time clock.
+/// (variable) frame timestamps. Sample PTS are on the host-time clock. Optionally also captures
+/// system audio (excluding Glide's own sounds) into an `AudioTrackWriter`.
 final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private var stream: SCStream?
     private var writer: AVAssetWriter?
     private var input: AVAssetWriterInput?
     private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
     private let queue = DispatchQueue(label: "glide.capture.screen", qos: .userInteractive)
+    private let audioQueue = DispatchQueue(label: "glide.capture.system-audio", qos: .userInteractive)
+    private var systemAudio: AudioTrackWriter?
 
     // Accessed only on `queue`.
     private var firstPTS: CMTime?
@@ -19,7 +22,9 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private(set) var framesDropped = 0
     private(set) var streamError: Error?
 
-    func start(display: SCDisplay, excludingApps: [SCRunningApplication], width: Int, height: Int, url: URL) async throws {
+    func start(display: SCDisplay, excludingApps: [SCRunningApplication], width: Int, height: Int, url: URL,
+               systemAudio: AudioTrackWriter? = nil) async throws {
+        self.systemAudio = systemAudio
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: RawVideoFormat.writerSettings(width: width, height: height))
@@ -38,15 +43,26 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.colorSpaceName = CGColorSpace.sRGB
         config.queueDepth = 8
-        config.capturesAudio = false
+        config.capturesAudio = systemAudio != nil
+        if systemAudio != nil {
+            config.sampleRate = Int(AudioTrackWriter.sampleRate)
+            config.channelCount = 2
+            config.excludesCurrentProcessAudio = true
+        }
 
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+        if systemAudio != nil { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue) }
         try await stream.startCapture()
         self.stream = stream
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
+        if type == .audio {
+            // Audio PTS are on the host clock, like the screen frames.
+            systemAudio?.append(sb, hostTime: CMSampleBufferGetPresentationTimeStamp(sb).seconds)
+            return
+        }
         guard type == .screen, !stopped, CMSampleBufferIsValid(sb) else { return }
         // Only complete frames carry new content (SCK also sends idle/blank status buffers).
         guard let infos = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],

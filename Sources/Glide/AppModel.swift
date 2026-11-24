@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import GlideCore
 import SwiftUI
 
@@ -45,12 +46,17 @@ final class AppModel: ObservableObject {
     /// The last finished export and the inputs it was rendered from (to skip identical re-renders).
     var lastExport: (fingerprint: String, url: URL)?
     @Published var recordingStartedAt: Date?
+    /// What to record besides the screen (remembered between launches).
+    @Published var recordingOptions = RecordingOptions() {
+        didSet { if let d = try? JSONEncoder().encode(recordingOptions) { UserDefaults.standard.set(d, forKey: Self.sourcesKey) } }
+    }
 
     private var session: RecordingSession?
     var renderTask: Task<Void, Never>?
     private var hiddenWindows: [NSWindow] = []
     private let hotKey = HotKey()
     private static let settingsKey = "renderSettings"
+    private static let sourcesKey = "recordingOptions"
 
     var isRecording: Bool { phase == .recording }
     var isBusy: Bool {
@@ -67,6 +73,9 @@ final class AppModel: ObservableObject {
             settings = s
         } else {
             settings = RenderSettings()
+        }
+        if let d = UserDefaults.standard.data(forKey: Self.sourcesKey), let o = try? JSONDecoder().decode(RecordingOptions.self, from: d) {
+            recordingOptions = o
         }
         hotKey.action = { [weak self] in
             Task { @MainActor in await self?.stopRecording() }
@@ -117,7 +126,11 @@ final class AppModel: ObservableObject {
         hideWindows()
         // Give the window server a moment to actually remove our windows.
         try? await Task.sleep(nanoseconds: 250_000_000)
-        let session = RecordingSession(projectURL: RecordingSession.defaultProjectURL())
+        // Devices that lost permission (or were unplugged) are skipped rather than failing the recording.
+        var options = recordingOptions
+        if options.microphone && AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { options.microphone = false }
+        if options.camera && AVCaptureDevice.authorizationStatus(for: .video) != .authorized { options.camera = false }
+        let session = RecordingSession(projectURL: RecordingSession.defaultProjectURL(), options: options)
         do {
             try await session.start()
             self.session = session
@@ -202,5 +215,34 @@ final class AppModel: ObservableObject {
     func showMainWindow() {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Recording sources
+
+    func setMicrophone(enabled: Bool) {
+        requestAccess(.audio, enabled: enabled) { self.recordingOptions.microphone = $0 }
+    }
+
+    func setCamera(enabled: Bool) {
+        requestAccess(.video, enabled: enabled) { self.recordingOptions.camera = $0 }
+    }
+
+    /// Turning a device on asks for permission first; if it is denied, points to System Settings.
+    private func requestAccess(_ type: AVMediaType, enabled: Bool, apply: @escaping (Bool) -> Void) {
+        guard enabled else { apply(false); return }
+        switch AVCaptureDevice.authorizationStatus(for: type) {
+        case .authorized:
+            apply(true)
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: type) { ok in
+                Task { @MainActor in apply(ok) }
+            }
+        default:
+            apply(false)
+            let what = type == .audio ? "Microphone" : "Camera"
+            phase = .failed("Glide doesn't have \(what) access. Turn it on in System Settings › Privacy & Security › \(what).")
+            let anchor = type == .audio ? "Privacy_Microphone" : "Privacy_Camera"
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") { NSWorkspace.shared.open(url) }
+        }
     }
 }
