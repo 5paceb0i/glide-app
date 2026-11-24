@@ -363,45 +363,50 @@ struct ExportSheet: View {
                     }
                 }
             }
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    SheetLabel("Frame rate")
-                    HStack(spacing: 8) {
-                        OptionTile(title: "30 fps", detail: nil, selected: model.settings.fps == 30) { model.settings.fps = 30 }
-                        OptionTile(title: "60 fps", detail: nil, selected: model.settings.fps == 60) { model.settings.fps = 60 }
-                    }
+            VStack(alignment: .leading, spacing: 8) {
+                SheetLabel("Frame rate")
+                HStack(spacing: 8) {
+                    OptionTile(title: "30 fps", detail: "Smaller files", selected: model.settings.fps == 30) { model.settings.fps = 30 }
+                    OptionTile(title: "60 fps", detail: "Smoothest", selected: model.settings.fps == 60) { model.settings.fps = 60 }
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    SheetLabel("Format")
-                    HStack(spacing: 8) {
-                        OptionTile(title: "H.264", detail: "Compatible", selected: model.settings.codec == "h264") { model.settings.codec = "h264" }
-                        OptionTile(title: "HEVC", detail: "Smaller", selected: model.settings.codec == "hevc") { model.settings.codec = "hevc" }
-                    }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                SheetLabel("Format")
+                HStack(spacing: 8) {
+                    OptionTile(title: "H.264", detail: "Most compatible", selected: model.settings.codec == "h264") { model.settings.codec = "h264" }
+                    OptionTile(title: "HEVC", detail: "Smaller files", selected: model.settings.codec == "hevc") { model.settings.codec = "hevc" }
                 }
             }
 
-            HStack(spacing: 8) {
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(GlideButtonStyle(kind: .ghost))
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
-                Button {
-                    dismiss()
-                    model.export(to: .clipboard)
-                } label: { Label("Copy to Clipboard", systemImage: "doc.on.clipboard") }
-                    .buttonStyle(GlideButtonStyle(kind: .secondary))
-                Button {
-                    dismiss()
-                    // Let the sheet close before the save panel opens.
-                    DispatchQueue.main.async { model.chooseExportFile() }
-                } label: { Label("Export…", systemImage: "square.and.arrow.up") }
-                    .buttonStyle(GlideButtonStyle(kind: .primary))
-                    .keyboardShortcut(.defaultAction)
+            VStack(spacing: 16) {
+                Rectangle().fill(Theme.border).frame(height: 1)
+                    .padding(.horizontal, -22)
+                HStack(spacing: 8) {
+                    Button("Cancel") { dismiss() }
+                        .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
+                        .keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Button {
+                        dismiss()
+                        model.export(to: .clipboard)
+                    } label: { Label("Copy to Clipboard", systemImage: "doc.on.clipboard") }
+                        .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
+                    Button {
+                        dismiss()
+                        // Let the sheet close before the save panel opens.
+                        DispatchQueue.main.async { model.chooseExportFile() }
+                    } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+                        .buttonStyle(GlideButtonStyle(kind: .primary, size: .large))
+                        .keyboardShortcut(.defaultAction)
+                }
             }
+            .padding(.top, 4)
         }
         .padding(22)
         .frame(width: 500)
         .background(Theme.surface)
+        // No keyboard focus ring on the option tiles (selection is shown by the accent border).
+        .focusEffectDisabled()
     }
 }
 
@@ -441,6 +446,7 @@ private struct OptionTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focusable(false)
         .hoverState($hovering)
         .pointerCursor()
     }
