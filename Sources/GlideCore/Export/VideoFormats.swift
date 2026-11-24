@@ -25,16 +25,18 @@ public enum ColorTags {
 public enum RawVideoFormat {
     /// Writer settings for the raw (no cursor) capture: HEVC at a high bitrate. Visually lossless
     /// matters because the renderer zooms into it.
+    /// Constant quality, not a bitrate: screen capture is variable frame rate (a static terminal
+    /// may send 1–2 frames/s), and a bitrate target spreads its budget over the *expected* frame
+    /// rate, starving each real frame (1× text came out smeared at ~0.5 Mbit/s). Quality 0.85
+    /// keeps text edges (~49 dB luma on 1× text vs ~36 dB before) for ~1.5× the size.
     public static func writerSettings(width: Int, height: Int, fps: Double = 60) -> [String: Any] {
-        // ~0.15 bits/px per frame up to 60 fps; frames beyond that differ less, so cost less.
-        let bitrate = Double(width * height) * (min(fps, 60) * 0.15 + max(fps - 60, 0) * 0.08)
-        return [
+        [
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoColorPropertiesKey: ColorTags.videoColorProperties,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: bitrate,
+                AVVideoQualityKey: 0.85,
                 AVVideoExpectedSourceFrameRateKey: Int(fps.rounded()),
                 AVVideoMaxKeyFrameIntervalDurationKey: 2.0,
                 AVVideoAllowFrameReorderingKey: false,

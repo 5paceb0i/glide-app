@@ -20,7 +20,7 @@ struct Uniforms {
     float4 bgTo;        // sRGB-encoded rgb
     float4 bgXform;     // image cover mapping: uv = p * xy + zw
     float4 src;         // srcW, srcH, maxMipLevel, sampleCount
-    float4 cursorInfo;  // hasCursor, source corner radius (src px; window recordings), unused…
+    float4 cursorInfo;  // hasCursor, source corner radius (src px; window recordings), upscale sharpening 0…1, unused
     float4 ripple[4];   // x, y (output px), radius, alpha
     float4 rippleInfo;  // count, ring width (px)
     float4 camRect;     // webcam bubble x, y, w, h (output px)
@@ -95,8 +95,27 @@ static float4 catmullRom(texture2d<float> tex, sampler s, float2 uv, uint lvl) {
 
 // Magnifying: bicubic on level 0. Minifying: bicubic on the two nearest mip levels, blended
 // (a sharper "tri-cubic" alternative to trilinear).
-static float3 sampleScreen(texture2d<float> tex, sampler s, float2 uv, float lod, float maxLevel) {
-    if (lod <= 0.0) return clamp(catmullRom(tex, s, uv, 0).rgb, 0.0, 1.0);
+// Magnifying: bicubic plus contrast-adaptive sharpening (after AMD CAS), stronger the more the
+// source is enlarged. Upscaled 1× sources (non-Retina displays) otherwise look soft; the adaptive
+// weight keeps it from ringing on edges that are already high-contrast.
+static float3 sampleMagnified(texture2d<float> tex, sampler s, float2 uv, float lod, float sharpen) {
+    float3 c = clamp(catmullRom(tex, s, uv, 0).rgb, 0.0, 1.0);
+    float strength = sharpen * clamp((-lod) / 1.2, 0.0, 1.0); // full at ≥ ~2.3× enlargement
+    if (strength <= 0.001) return c;
+    float2 texel = 1.0 / float2(tex.get_width(0), tex.get_height(0));
+    float3 n = tex.sample(s, uv + float2(0.0, -texel.y), level(0.0)).rgb;
+    float3 so = tex.sample(s, uv + float2(0.0, texel.y), level(0.0)).rgb;
+    float3 e = tex.sample(s, uv + float2(texel.x, 0.0), level(0.0)).rgb;
+    float3 w = tex.sample(s, uv + float2(-texel.x, 0.0), level(0.0)).rgb;
+    float3 mn = min(c, min(min(n, so), min(e, w)));
+    float3 mx = max(c, max(max(n, so), max(e, w)));
+    float3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0));
+    float3 wgt = -amp * strength / mix(8.0, 5.0, strength);
+    return clamp((c + wgt * (n + so + e + w)) / (1.0 + 4.0 * wgt), 0.0, 1.0);
+}
+
+static float3 sampleScreen(texture2d<float> tex, sampler s, float2 uv, float lod, float maxLevel, float sharpen) {
+    if (lod <= 0.0) return sampleMagnified(tex, s, uv, lod, sharpen);
     float l0 = min(floor(lod), maxLevel);
     float l1 = min(l0 + 1.0, maxLevel);
     float f = lod - floor(lod);
@@ -156,7 +175,7 @@ fragment float4 glideFragment(VOut in [[stage_in]],
         for (int i = 0; i < n; i++) {
             SubSample ss = subs[i];
             float2 srcPx = ss.view.xy + local * ss.view.z;
-            float3 c = sampleScreen(screen, screenSampler, srcPx / srcSize, ss.view.w, u.src.z);
+            float3 c = sampleScreen(screen, screenSampler, srcPx / srcSize, ss.view.w, u.src.z, u.cursorInfo.z);
             if (srcRadius > 0.0) {
                 // A recorded window's rounded corners are transparent (black) in the capture: show the
                 // background there, anti-aliased over ~1 output px.

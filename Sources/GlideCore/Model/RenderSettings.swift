@@ -20,6 +20,9 @@ public struct RenderSettings: Codable, Equatable {
     /// Seconds before/after a click during which the cursor blends to the exact click position.
     public var clickSnapWindow = 0.08
     public var cursorScale = 1.5
+    /// Sharpening (0…1) applied when the recording is enlarged (zoom, or a low-resolution source
+    /// such as a non-Retina display). Scales with the enlargement.
+    public var sharpenUpscaled = 0.8
     public var clickRipple = true
 
     // MARK: Auto zoom
