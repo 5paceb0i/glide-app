@@ -57,6 +57,7 @@ private struct MainPane: View {
                     RenderProgress(progress: p)
                         .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
+                NoticeToast()
             }
             .animation(.easeOut(duration: 0.2), value: model.phase == .idle)
             if model.project != nil {
@@ -69,43 +70,64 @@ private struct MainPane: View {
                 .padding(.vertical, 10)
                 .background(Theme.surface)
             }
-            Divider().overlay(Theme.border)
-            statusBar
-                .padding(.horizontal, 14)
-                .frame(height: 28)
-                .background(Theme.surface)
         }
     }
+}
 
-    @ViewBuilder private var statusBar: some View {
-        HStack(spacing: 6) {
-            Circle().fill(statusColor).frame(width: 6, height: 6)
-            Group {
-                switch model.phase {
-                case .idle: Text("Ready")
-                case .starting: Text("Starting…")
-                case .recording: Text("Recording…")
-                case .saving: Text("Saving…")
-                case .rendering: Text("Rendering…")
-                case .ready: Text(model.lastRenderSummary ?? "Done")
-                case .failed(let msg): Text(msg).foregroundStyle(Theme.record)
-                }
-            }
-            .lineLimit(1)
-            .truncationMode(.middle)
-            Spacer()
-        }
-        .font(.system(size: 11.5))
-        .foregroundStyle(Theme.textMuted)
-    }
+/// Export results and errors, shown briefly over the bottom of the preview (replaces the old
+/// status bar). Errors stay until dismissed.
+private struct NoticeToast: View {
+    @EnvironmentObject var model: AppModel
+    @State private var visible = false
+    @State private var hideTask: Task<Void, Never>?
 
-    private var statusColor: Color {
+    private var message: (text: String, isError: Bool)? {
         switch model.phase {
-        case .failed: return Theme.record
-        case .recording: return Theme.record
-        case .rendering, .saving, .starting: return .orange
-        case .ready: return .green
-        case .idle: return Theme.textMuted.opacity(0.6)
+        case .ready: return (model.lastRenderSummary ?? "Done", false)
+        case .failed(let msg): return (msg, true)
+        default: return nil
+        }
+    }
+
+    var body: some View {
+        VStack {
+            Spacer()
+            if visible, let m = message {
+                HStack(spacing: 10) {
+                    Image(systemName: m.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(m.isError ? Theme.record : Color.green)
+                    Text(m.text)
+                        .font(.system(size: 12))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                    if !m.isError, model.outputURL != nil {
+                        Button("Show") { model.revealOutput() }
+                            .buttonStyle(GlideButtonStyle(kind: .ghost, size: .small))
+                    }
+                    Button { withAnimation(.easeOut(duration: 0.2)) { visible = false } } label: { Image(systemName: "xmark") }
+                        .buttonStyle(IconButtonStyle(size: 22))
+                }
+                .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(m.isError ? Theme.record.opacity(0.4) : Theme.border))
+                .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+                .frame(maxWidth: 560)
+                .padding(.bottom, 14)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .onChange(of: model.phase) { _, _ in show() }
+    }
+
+    private func show() {
+        hideTask?.cancel()
+        guard let m = message else { withAnimation(.easeOut(duration: 0.2)) { visible = false }; return }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { visible = true }
+        guard !m.isError else { return }
+        hideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { visible = false }
         }
     }
 }

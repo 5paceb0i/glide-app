@@ -87,14 +87,11 @@ struct SettingsPanel: View {
             }
             .animation(.easeOut(duration: 0.15), value: tab)
             if tab != .audio {
-                Divider().overlay(Theme.border)
-                HStack {
-                    Spacer()
-                    Button { reset(tab) } label: { Label("Reset \(tab.title)", systemImage: "arrow.counterclockwise") }
-                        .buttonStyle(GlideButtonStyle(kind: .ghost, size: .small))
-                        .help("Restore the default \(tab.title.lowercased()) settings")
-                }
-                .padding(.horizontal, 12).padding(.vertical, 8)
+                Button { reset(tab) } label: { Label("Reset \(tab.title)", systemImage: "arrow.counterclockwise") }
+                    .buttonStyle(GlideButtonStyle(kind: .secondary))
+                    .help("Restore the default \(tab.title.lowercased()) settings")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
             }
         }
     }
