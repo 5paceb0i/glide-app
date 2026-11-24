@@ -107,7 +107,7 @@ private struct GlideButtonBody: View {
     var body: some View {
         let pressed = configuration.isPressed
         configuration.label
-            .font(.system(size: size == .small ? 11.5 : 13, weight: .medium))
+            .font(.system(size: size == .small ? 11.5 : 13, weight: .regular))
             .labelStyle(TightLabelStyle())
             .foregroundStyle(foreground)
             .padding(.horizontal, size == .small ? 9 : size == .large ? 16 : 12)
@@ -177,7 +177,7 @@ private struct IconButtonBody: View {
     var body: some View {
         let pressed = configuration.isPressed
         configuration.label
-            .font(.system(size: size * 0.48, weight: .medium))
+            .font(.system(size: size * 0.48, weight: .regular))
             .foregroundStyle(active ? Theme.accent : (hovering ? Color.primary : Theme.textMuted))
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: Theme.radius - 1)
@@ -219,7 +219,7 @@ struct Card<Content: View>: View {
             if let title {
                 HStack {
                     Text(title.uppercased())
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 10.5, weight: .medium))
                         .tracking(0.6)
                         .foregroundStyle(Theme.textMuted)
                     Spacer()
@@ -346,7 +346,7 @@ struct ValuePill: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium).monospacedDigit())
+            .font(.system(size: 11, weight: .regular).monospacedDigit())
             .foregroundStyle(Theme.textMuted)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(Capsule().fill(Theme.hover))

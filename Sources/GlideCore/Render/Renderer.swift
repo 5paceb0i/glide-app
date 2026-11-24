@@ -436,7 +436,7 @@ public final class Renderer {
         // Keystroke pill, centred at the bottom (or top), popping in and fading out.
         var keyTex: MTLTexture?
         if settings.showKeystrokes, let st = Keystrokes.state(at: t, items: keyItems, speed: speed), st.alpha > 0.002 {
-            let fontPx = (30 * ls * settings.keystrokeSize).rounded()
+            let fontPx = (22 * ls * settings.keystrokeSize).rounded()
             let style = settings.keystrokeStyle == "light"
             let cacheKey = "\(st.label)|\(fontPx)|\(style)"
             if keyTextures[cacheKey] == nil {

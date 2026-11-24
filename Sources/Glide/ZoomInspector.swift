@@ -172,7 +172,7 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: selected ? .semibold : .medium).monospacedDigit())
+                .font(.system(size: 12, weight: selected ? .medium : .regular).monospacedDigit())
                 .foregroundStyle(selected ? Color.white : Color.primary)
                 .frame(maxWidth: .infinity)
                 .frame(height: 26)

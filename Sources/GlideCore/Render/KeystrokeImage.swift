@@ -2,13 +2,15 @@ import AppKit
 import CoreText
 import Metal
 
-/// Draws a keystroke pill ("⌘ ⇧ Z  ×3": one keycap per key on a rounded backing, with a soft
-/// shadow) with CoreText, for upload as a premultiplied BGRA texture holding sRGB-encoded values
-/// (the shader un-premultiplies, then linearizes). Texture pixels are output pixels.
+/// Draws key presses as realistic Mac keycaps (Magic Keyboard style): one key per keystroke part
+/// ("⌘" "⇧" "Z"), each with a softly graded face, a darker skirt underneath and a drop shadow.
+/// Modifier and named keys look like the real ones: wider, symbol top-right, name bottom-left.
+/// Uploaded as a premultiplied BGRA texture holding sRGB-encoded values (the shader
+/// un-premultiplies, then linearizes). Texture pixels are output pixels.
 enum KeystrokeImage {
     static let modifierGlyphs: Set<Character> = ["⌃", "⌥", "⇧", "⌘"]
 
-    /// Splits "⇧⌘Z ×3" into keycaps ["⇧", "⌘", "Z"] and the repeat suffix "×3".
+    /// Splits "⇧⌘Z ×3" into keys ["⇧", "⌘", "Z"] and the repeat suffix "×3".
     static func parts(_ label: String) -> (caps: [String], suffix: String?) {
         let split = label.components(separatedBy: " ×")
         var caps: [String] = []
@@ -21,80 +23,95 @@ enum KeystrokeImage {
         return (caps, split.count > 1 ? "×" + split[1] : nil)
     }
 
+    /// How one key is labelled, like the printed legends on a Mac keyboard.
+    struct Legend {
+        var main: String? = nil        // centred (letters, arrows, F-keys)
+        var mainScale = 1.0
+        var corner: String? = nil      // symbol, top right
+        var word: String? = nil        // name, bottom left
+        var width = 1.0                // in key heights
+    }
+
+    static func legend(_ cap: String) -> Legend {
+        switch cap {
+        case "⌘": return Legend(corner: "⌘", word: "command", width: 1.55)
+        case "⇧": return Legend(corner: "⇧", word: "shift", width: 1.55)
+        case "⌥": return Legend(corner: "⌥", word: "option", width: 1.55)
+        case "⌃": return Legend(corner: "⌃", word: "control", width: 1.55)
+        case "↩": return Legend(corner: "↩", word: "return", width: 1.6)
+        case "⌤": return Legend(corner: "⌤", word: "enter", width: 1.5)
+        case "⌫": return Legend(corner: "⌫", word: "delete", width: 1.55)
+        case "⌦": return Legend(corner: "⌦", word: "delete", width: 1.55)
+        case "⇥": return Legend(corner: "⇥", word: "tab", width: 1.4)
+        case "⎋": return Legend(word: "esc", width: 1.25)
+        case "Space": return Legend(word: "space", width: 3.2)
+        case "←", "→", "↑", "↓", "↖", "↘", "⇞", "⇟": return Legend(main: cap, mainScale: 0.75)
+        default:
+            if cap.count > 1 { return Legend(main: cap, mainScale: 0.55, width: 1.1) } // F1…F12
+            return Legend(main: cap)
+        }
+    }
+
+    struct Palette {
+        var faceTop: CGColor, faceBottom: CGColor, skirt: CGColor, rim: CGColor, highlight: CGColor
+        var legend: CGColor, shadow: CGColor
+
+        static let light = Palette(
+            faceTop: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1),
+            faceBottom: CGColor(srgbRed: 0.93, green: 0.93, blue: 0.945, alpha: 1),
+            skirt: CGColor(srgbRed: 0.74, green: 0.74, blue: 0.77, alpha: 1),
+            rim: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.14),
+            highlight: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.9),
+            legend: CGColor(srgbRed: 0.24, green: 0.24, blue: 0.27, alpha: 1),
+            shadow: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.38))
+        static let dark = Palette(
+            faceTop: CGColor(srgbRed: 0.27, green: 0.27, blue: 0.29, alpha: 1),
+            faceBottom: CGColor(srgbRed: 0.2, green: 0.2, blue: 0.22, alpha: 1),
+            skirt: CGColor(srgbRed: 0.09, green: 0.09, blue: 0.1, alpha: 1),
+            rim: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.5),
+            highlight: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14),
+            legend: CGColor(srgbRed: 0.93, green: 0.93, blue: 0.95, alpha: 1),
+            shadow: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.5))
+    }
+
+    /// `fontPx` is the size of a letter legend; a key is ~2.3× as tall.
     static func makeTexture(label: String, fontPx: Double, light: Bool, device: MTLDevice) -> MTLTexture? {
         let fs = CGFloat(max(fontPx, 6))
         let (caps, suffix) = parts(label)
         guard !caps.isEmpty else { return nil }
-        let font = NSFont.systemFont(ofSize: fs, weight: .semibold) as CTFont
-        let suffixFont = NSFont.systemFont(ofSize: fs * 0.85, weight: .medium) as CTFont
-        let text = light ? CGColor(gray: 0.1, alpha: 1) : CGColor(gray: 1, alpha: 1)
-        let muted = light ? CGColor(gray: 0.35, alpha: 1) : CGColor(gray: 1, alpha: 0.7)
+        let pal = light ? Palette.light : Palette.dark
+        let legends = caps.map(legend)
 
-        func line(_ s: String, _ f: CTFont, _ c: CGColor) -> (CTLine, CGFloat) {
-            let attr = NSAttributedString(string: s, attributes: [
-                NSAttributedString.Key(kCTFontAttributeName as String): f,
-                NSAttributedString.Key(kCTForegroundColorAttributeName as String): c,
-            ])
-            let l = CTLineCreateWithAttributedString(attr)
-            return (l, CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)))
-        }
-
-        let capH = fs * 1.75, capPadX = fs * 0.5, gap = fs * 0.32, pad = fs * 0.42
-        let capLines = caps.map { line($0, font, text) }
-        let capWs = capLines.map { max($0.1 + 2 * capPadX, capH) }
-        let suffixLine = suffix.map { line($0, suffixFont, muted) }
-        let contentW = capWs.reduce(0, +) + gap * CGFloat(caps.count - 1) + (suffixLine.map { gap * 1.4 + $0.1 } ?? 0)
-        let pillW = contentW + 2 * pad, pillH = capH + 2 * pad
-        let shadowPad = fs * 0.9
-        let W = Int((pillW + 2 * shadowPad).rounded(.up)), H = Int((pillH + 2 * shadowPad).rounded(.up))
+        let keyH = (fs * 2.3).rounded()
+        let gap = (fs * 0.4).rounded()
+        let widths = legends.map { ($0.width * keyH).rounded() }
+        let suffixLine = suffix.map { line($0, font(fs * 0.62, .medium), CGColor(gray: 1, alpha: 0.95)) }
+        let suffixW = suffixLine.map { $0.width + fs * 0.9 } ?? 0
+        let contentW = widths.reduce(0, +) + gap * CGFloat(caps.count - 1) + (suffixLine == nil ? 0 : gap + suffixW)
+        let pad = (fs * 0.9).rounded() // room for shadows
+        let W = Int(contentW + 2 * pad), H = Int(keyH + 2 * pad)
 
         guard let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
-        let pill = CGRect(x: shadowPad, y: shadowPad, width: pillW, height: pillH)
-        let pillPath = CGPath(roundedRect: pill, cornerWidth: pillH * 0.3, cornerHeight: pillH * 0.3, transform: nil)
 
-        // Backing with a soft drop shadow.
-        ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.18), blur: fs * 0.8, color: CGColor(gray: 0, alpha: light ? 0.25 : 0.45))
-        ctx.addPath(pillPath)
-        ctx.setFillColor(light ? CGColor(gray: 1, alpha: 0.96) : CGColor(srgbRed: 0.08, green: 0.08, blue: 0.1, alpha: 0.88))
-        ctx.fillPath()
-        ctx.restoreGState()
-        ctx.addPath(pillPath)
-        ctx.setStrokeColor(light ? CGColor(gray: 0, alpha: 0.08) : CGColor(gray: 1, alpha: 0.12))
-        ctx.setLineWidth(max(1, fs * 0.04))
-        ctx.strokePath()
-
-        // Keycaps.
-        var x = pill.minX + pad
-        let capY = pill.minY + pad
-        for (i, (l, w)) in capLines.enumerated() {
-            let cw = capWs[i]
-            let cap = CGRect(x: x, y: capY, width: cw, height: capH)
-            let r = capH * 0.24
-            // Bottom edge (a slightly darker cap underneath) gives the key some depth.
-            ctx.addPath(CGPath(roundedRect: cap, cornerWidth: r, cornerHeight: r, transform: nil))
-            ctx.setFillColor(light ? CGColor(gray: 0, alpha: 0.12) : CGColor(gray: 0, alpha: 0.35))
-            ctx.fillPath()
-            let top = cap.insetBy(dx: 0, dy: 0).offsetBy(dx: 0, dy: fs * 0.08)
-            let topRect = CGRect(x: top.minX, y: top.minY, width: top.width, height: top.height - fs * 0.08)
-            ctx.addPath(CGPath(roundedRect: topRect, cornerWidth: r, cornerHeight: r, transform: nil))
-            ctx.setFillColor(light ? CGColor(gray: 0.95, alpha: 1) : CGColor(gray: 1, alpha: 0.14))
-            ctx.fillPath()
-            // Centered glyphs.
-            var ascent: CGFloat = 0, descent: CGFloat = 0
-            CTLineGetTypographicBounds(l, &ascent, &descent, nil)
-            ctx.textPosition = CGPoint(x: x + (cw - w) / 2, y: topRect.midY - (ascent - descent) / 2)
-            CTLineDraw(l, ctx)
-            x += cw + gap
+        var x = pad
+        for (i, lg) in legends.enumerated() {
+            drawKey(ctx, rect: CGRect(x: x, y: pad, width: widths[i], height: keyH), legend: lg, fs: fs, pal: pal)
+            x += widths[i] + gap
         }
-        if let (l, _) = suffixLine {
-            var ascent: CGFloat = 0, descent: CGFloat = 0
-            CTLineGetTypographicBounds(l, &ascent, &descent, nil)
-            ctx.textPosition = CGPoint(x: x - gap + gap * 1.4, y: pill.midY - (ascent - descent) / 2)
-            CTLineDraw(l, ctx)
+        if let sl = suffixLine {
+            // Small dark capsule with the repeat count.
+            let h = fs * 1.35
+            let r = CGRect(x: x, y: pad + (keyH - h) / 2, width: suffixW, height: h)
+            ctx.saveGState()
+            ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.08), blur: fs * 0.4, color: CGColor(gray: 0, alpha: 0.35))
+            ctx.addPath(CGPath(roundedRect: r, cornerWidth: h / 2, cornerHeight: h / 2, transform: nil))
+            ctx.setFillColor(CGColor(srgbRed: 0.1, green: 0.1, blue: 0.12, alpha: 0.85))
+            ctx.fillPath()
+            ctx.restoreGState()
+            draw(sl, in: ctx, at: CGPoint(x: r.midX - sl.width / 2, y: r.midY), centeredVertically: true)
         }
 
         guard let data = ctx.data else { return nil }
@@ -104,5 +121,102 @@ enum KeystrokeImage {
         // Bitmap memory starts with the top row, which is what the texture expects.
         tex.replace(region: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0, withBytes: data, bytesPerRow: W * 4)
         return tex
+    }
+
+    // MARK: - Drawing
+
+    private static func drawKey(_ ctx: CGContext, rect: CGRect, legend: Legend, fs: CGFloat, pal: Palette) {
+        let r = rect.height * 0.15
+        let skirtH = (rect.height * 0.075).rounded()
+        let keyPath = CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
+
+        // Drop shadow (soft) and contact shadow (tight), then the skirt (the key's lower edge).
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.35), blur: fs * 1.1, color: pal.shadow)
+        ctx.addPath(keyPath)
+        ctx.setFillColor(pal.skirt)
+        ctx.fillPath()
+        ctx.restoreGState()
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.06), blur: fs * 0.15, color: pal.shadow.copy(alpha: 0.5)!)
+        ctx.addPath(keyPath)
+        ctx.setFillColor(pal.skirt)
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        // Face: inset from the sides a little, sitting on the skirt.
+        let inset = max(1, rect.height * 0.02)
+        let face = CGRect(x: rect.minX + inset, y: rect.minY + skirtH, width: rect.width - 2 * inset, height: rect.height - skirtH - inset)
+        let facePath = CGPath(roundedRect: face, cornerWidth: r * 0.9, cornerHeight: r * 0.9, transform: nil)
+        ctx.saveGState()
+        ctx.addPath(facePath)
+        ctx.clip()
+        if let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: [pal.faceTop, pal.faceBottom] as CFArray,
+                              locations: [0, 1]) {
+            ctx.drawLinearGradient(g, start: CGPoint(x: face.midX, y: face.maxY), end: CGPoint(x: face.midX, y: face.minY), options: [])
+        }
+        ctx.restoreGState()
+        // Top highlight and rim.
+        ctx.saveGState()
+        ctx.addPath(facePath)
+        ctx.clip()
+        ctx.setStrokeColor(pal.highlight)
+        ctx.setLineWidth(max(1, fs * 0.07))
+        ctx.move(to: CGPoint(x: face.minX + r, y: face.maxY - 0.5))
+        ctx.addLine(to: CGPoint(x: face.maxX - r, y: face.maxY - 0.5))
+        ctx.strokePath()
+        ctx.restoreGState()
+        ctx.addPath(keyPath)
+        ctx.setStrokeColor(pal.rim)
+        ctx.setLineWidth(max(0.75, fs * 0.04))
+        ctx.strokePath()
+
+        // Legends.
+        let m = fs * 0.42
+        if let main = legend.main {
+            let l = line(main, font(fs * 1.0 * legend.mainScale, .regular), pal.legend)
+            draw(l, in: ctx, at: CGPoint(x: face.midX - l.width / 2, y: face.midY), centeredVertically: true)
+        }
+        if let corner = legend.corner {
+            let l = line(corner, font(fs * 0.62, .regular), pal.legend)
+            draw(l, in: ctx, at: CGPoint(x: face.maxX - m - l.width, y: face.maxY - m - l.ascent), centeredVertically: false)
+        }
+        if let word = legend.word {
+            let l = line(word, font(fs * 0.5, .regular), pal.legend)
+            draw(l, in: ctx, at: CGPoint(x: face.minX + m, y: face.minY + m * 0.8 + l.descent), centeredVertically: false)
+        }
+    }
+
+    private struct Line {
+        let ct: CTLine
+        let width: CGFloat
+        let ascent: CGFloat
+        let descent: CGFloat
+    }
+
+    private static func font(_ size: CGFloat, _ weight: NSFont.Weight) -> CTFont {
+        NSFont.systemFont(ofSize: size, weight: weight) as CTFont
+    }
+
+    private static func line(_ s: String, _ f: CTFont, _ c: CGColor) -> Line {
+        let attr = NSAttributedString(string: s, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): f,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): c,
+        ])
+        let l = CTLineCreateWithAttributedString(attr)
+        var a: CGFloat = 0, d: CGFloat = 0
+        let w = CGFloat(CTLineGetTypographicBounds(l, &a, &d, nil))
+        return Line(ct: l, width: w, ascent: a, descent: d)
+    }
+
+    /// Draws at `p` (baseline-left), or with the glyphs' visual centre at `p.y` if `centeredVertically`.
+    private static func draw(_ l: Line, in ctx: CGContext, at p: CGPoint, centeredVertically: Bool) {
+        var y = p.y
+        if centeredVertically {
+            let bounds = CTLineGetBoundsWithOptions(l.ct, .useGlyphPathBounds)
+            y = p.y - (bounds.minY + bounds.height / 2)
+        }
+        ctx.textPosition = CGPoint(x: p.x, y: y)
+        CTLineDraw(l.ct, ctx)
     }
 }

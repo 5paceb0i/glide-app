@@ -52,7 +52,7 @@ struct RecordingBar: View {
     private func busy(_ text: String) -> some View {
         HStack(spacing: 10) {
             ProgressView().controlSize(.small)
-            Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textMuted)
+            Text(text).font(.system(size: 13, weight: .regular)).foregroundStyle(Theme.textMuted)
         }
         .padding(.horizontal, 10)
     }
@@ -102,7 +102,7 @@ struct RecordingBar: View {
                 TimelineView(.periodic(from: start, by: 1)) { ctx in
                     let s = max(Int(ctx.date.timeIntervalSince(start)), 0)
                     Text(String(format: "%d:%02d", s / 60, s % 60))
-                        .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                        .font(.system(size: 15, weight: .medium).monospacedDigit())
                         .frame(minWidth: 44, alignment: .leading)
                 }
             }
@@ -130,7 +130,7 @@ private struct ModeButton: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .labelStyle(TightLabelStyle())
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .regular))
                 .foregroundStyle(selected ? Color.white : hovering ? Color.primary : Theme.textMuted)
                 .padding(.horizontal, 12)
                 .frame(height: 30)
@@ -449,7 +449,7 @@ private struct OverlayView: View {
                     .frame(width: 40, height: 40)
                     .foregroundStyle(.white)
                 Text(state.title)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 if !state.subtitle.isEmpty {
@@ -468,7 +468,7 @@ private struct OverlayView: View {
                 }
                 Button(action: state.onStart) {
                     Label("Start Recording", systemImage: "record.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15, weight: .medium))
                 }
                 .buttonStyle(SolidRedButtonStyle())
                 .padding(.top, 4)

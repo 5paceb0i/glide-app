@@ -56,7 +56,7 @@ private struct SourceToggle: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: on ? onIcon : offIcon)
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 14, weight: .regular))
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(on ? Color.white : hovering ? Color.primary : Theme.textMuted)
                 .frame(width: 34, height: 34)
@@ -93,7 +93,7 @@ private struct DeviceMenu: View {
             }
         } label: {
             Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(hovering ? Color.primary : Theme.textMuted)
                 .frame(width: 16, height: 34)
                 .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? Theme.hover : .clear))

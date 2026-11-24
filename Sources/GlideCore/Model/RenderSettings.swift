@@ -34,7 +34,7 @@ public struct RenderSettings: Codable, Equatable {
     /// Size multiplier of the keystroke pill.
     public var keystrokeSize = 1.0
     /// "dark" | "light"
-    public var keystrokeStyle = "dark"
+    public var keystrokeStyle = "light"
 
     // MARK: Auto zoom
     public var autoZoom = true

@@ -8,13 +8,13 @@ struct PermissionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Image(systemName: "record.circle")
-                .font(.system(size: 26, weight: .medium))
+                .font(.system(size: 26, weight: .regular))
                 .foregroundStyle(.white)
                 .frame(width: 52, height: 52)
                 .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Theme.accent, Theme.zoom],
                                                                                     startPoint: .topLeading, endPoint: .bottomTrailing)))
                 .shadow(color: Theme.accent.opacity(0.4), radius: 10, y: 4)
-            Text("Welcome to Glide").font(.system(size: 26, weight: .bold))
+            Text("Welcome to Glide").font(.system(size: 26, weight: .semibold))
             Text("Glide needs two permissions to record. Nothing leaves your Mac; typed text is never stored (only shortcuts like ⌘C, to show them in the video).")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.textMuted)
@@ -53,18 +53,18 @@ struct PermissionsView: View {
     private func row(title: String, detail: String, granted: Bool, action: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: granted ? "checkmark" : "lock.fill")
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(granted ? Color.green : Color.orange)
                 .frame(width: 32, height: 32)
                 .background(Circle().fill((granted ? Color.green : Color.orange).opacity(0.15)))
                 .contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 13.5, weight: .semibold))
+                Text(title).font(.system(size: 13.5, weight: .medium))
                 Text(detail).font(.system(size: 12)).foregroundStyle(Theme.textMuted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             if granted {
-                Text("Granted").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.green)
+                Text("Granted").font(.system(size: 11.5, weight: .regular)).foregroundStyle(.green)
             } else {
                 Button("Grant…", action: action).buttonStyle(GlideButtonStyle(kind: .primary, size: .small))
             }

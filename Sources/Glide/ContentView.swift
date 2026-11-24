@@ -140,7 +140,7 @@ private struct WindowToolbar: ToolbarContent {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .regular))
                 .frame(maxWidth: 320)
             }
         }
@@ -175,7 +175,7 @@ private struct EmptyState: View {
             .scaleEffect(appeared ? 1 : 0.9)
             VStack(spacing: 6) {
                 Text("Record something great")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 20, weight: .medium))
                 Text("Pick a display or a window. Glide adds smooth zooms, a polished cursor and motion blur for you.")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.textMuted)
@@ -206,9 +206,9 @@ private struct RenderProgress: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Exporting").font(.system(size: 14, weight: .semibold))
+                Text("Exporting").font(.system(size: 14, weight: .medium))
                 Spacer()
-                Text("\(Int(progress * 100))%").font(.system(size: 13, weight: .medium).monospacedDigit())
+                Text("\(Int(progress * 100))%").font(.system(size: 13, weight: .regular).monospacedDigit())
                     .foregroundStyle(Theme.textMuted)
             }
             GeometryReader { geo in
@@ -266,7 +266,7 @@ struct TransportBar: View {
         HStack(spacing: 12) {
             Button { preview.togglePlay() } label: {
                 Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(Theme.accent.opacity(hoveringPlay ? 0.88 : 1)))
@@ -286,7 +286,7 @@ struct TransportBar: View {
                 Text("/").foregroundStyle(Theme.textMuted.opacity(0.6))
                 Text(timecode(preview.outputDuration)).foregroundStyle(Theme.textMuted)
             }
-            .font(.system(size: 12, weight: .medium).monospacedDigit())
+            .font(.system(size: 12, weight: .regular).monospacedDigit())
 
             Slider(value: Binding(get: { preview.currentTime }, set: { preview.seek(to: $0) }),
                    in: preview.range.start...max(preview.range.end, preview.range.start + 0.01))
@@ -339,12 +339,12 @@ struct ExportSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
                 Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 34, height: 34)
                     .background(RoundedRectangle(cornerRadius: 9).fill(Theme.accentSoft))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Export video").font(.system(size: 15, weight: .semibold))
+                    Text("Export video").font(.system(size: 15, weight: .medium))
                     Text("Length \(timecode(model.preview.outputDuration))")
                         .font(.system(size: 12).monospacedDigit())
                         .foregroundStyle(Theme.textMuted)
@@ -410,7 +410,7 @@ private struct SheetLabel: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 10.5, weight: .semibold))
+            .font(.system(size: 10.5, weight: .medium))
             .tracking(0.6)
             .foregroundStyle(Theme.textMuted)
     }
@@ -429,7 +429,7 @@ private struct OptionTile: View {
             withAnimation(Theme.hoverAnimation) { action() }
         } label: {
             VStack(spacing: 2) {
-                Text(title).font(.system(size: 12.5, weight: .semibold))
+                Text(title).font(.system(size: 12.5, weight: .medium))
                 if let detail {
                     Text(detail).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Theme.textMuted)
                 }

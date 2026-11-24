@@ -108,7 +108,7 @@ struct SettingsPanel: View {
                     .keyboardShortcut(.escape, modifiers: [])
                     .help("Back (Esc)")
                 Image(systemName: icon).foregroundStyle(Theme.accent)
-                Text(title).font(.system(size: 14, weight: .semibold))
+                Text(title).font(.system(size: 14, weight: .medium))
                 Spacer()
             }
             .padding(.horizontal, 10)
@@ -177,8 +177,8 @@ private struct TabButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 3) {
-                Image(systemName: tab.icon).font(.system(size: 14, weight: .medium))
-                Text(tab.title).font(.system(size: 9.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: tab.icon).font(.system(size: 14, weight: .regular))
+                Text(tab.title).font(.system(size: 9.5, weight: .regular)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(selected ? Color.primary : hovering ? Color.primary.opacity(0.85) : Theme.textMuted)
             .frame(maxWidth: .infinity)
