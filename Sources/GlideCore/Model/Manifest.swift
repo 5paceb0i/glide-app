@@ -26,6 +26,9 @@ public struct Manifest: Codable, Equatable {
     public var audio: [MediaTrack]? = nil
     /// Recorded webcam video, if any.
     public var webcam: MediaTrack? = nil
+    /// What was recorded (display or window). Nil in older projects = a display.
+    /// For a window recording, `display*` is the window's frame when recording started.
+    public var source: CaptureSourceInfo? = nil
 
     public init(version: Int = 1, displayID: UInt32, displayX: Double, displayY: Double,
                 displayWidth: Double, displayHeight: Double, scaleFactor: Double,

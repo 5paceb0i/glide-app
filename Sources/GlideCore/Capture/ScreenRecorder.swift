@@ -2,7 +2,7 @@ import AVFoundation
 import CoreMedia
 import ScreenCaptureKit
 
-/// Captures one display without the cursor via ScreenCaptureKit and writes HEVC with the real
+/// Captures one display or window without the cursor via ScreenCaptureKit and writes HEVC with the real
 /// (variable) frame timestamps. Sample PTS are on the host-time clock. Optionally also captures
 /// system audio (excluding Glide's own sounds) into an `AudioTrackWriter`.
 final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
@@ -22,7 +22,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private(set) var framesDropped = 0
     private(set) var streamError: Error?
 
-    func start(display: SCDisplay, excludingApps: [SCRunningApplication], width: Int, height: Int, url: URL,
+    func start(filter: SCContentFilter, isWindow: Bool, width: Int, height: Int, url: URL,
                systemAudio: AudioTrackWriter? = nil) async throws {
         self.systemAudio = systemAudio
         try? FileManager.default.removeItem(at: url)
@@ -34,7 +34,6 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         guard writer.startWriting() else { throw writer.error ?? GlideError.message("Cannot start the screen writer") }
         self.writer = writer; self.input = input; self.adaptor = adaptor
 
-        let filter = SCContentFilter(display: display, excludingApplications: excludingApps, exceptingWindows: [])
         let config = SCStreamConfiguration()
         config.width = width
         config.height = height
@@ -43,6 +42,12 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.colorSpaceName = CGColorSpace.sRGB
         config.queueDepth = 8
+        if isWindow {
+            // The renderer draws its own shadow; a resized window is scaled to fit the fixed video size.
+            config.ignoreShadowsSingleWindow = true
+            config.scalesToFit = true
+            config.preservesAspectRatio = true
+        }
         config.capturesAudio = systemAudio != nil
         if systemAudio != nil {
             config.sampleRate = Int(AudioTrackWriter.sampleRate)

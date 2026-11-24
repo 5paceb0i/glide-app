@@ -167,8 +167,9 @@ final class EventRecorder {
     }
 
     /// Converts everything to the project event log: times relative to `origin` (host seconds of
-    /// the first frame), positions in source pixels.
-    func buildLog(origin: Double, duration: Double, mapper: CoordinateMapper) -> EventLog {
+    /// the first frame), positions in source pixels. For a window recording, `window` maps points
+    /// through the window's frame at each event's time.
+    func buildLog(origin: Double, duration: Double, mapper: CoordinateMapper, window: MovingWindowMapper? = nil) -> EventLog {
         lock.lock()
         let raws = raw.sorted { $0.host < $1.host }
         let focuses = focus.filter { !ownClicks.contains($0.host) }
@@ -176,22 +177,37 @@ final class EventRecorder {
         lock.unlock()
         var skipUp = Set<String>()
 
-        // Positional events outside the recorded display are dropped: other displays, and the
-        // synthetic off-screen clicks (e.g. at 20000,20000 pt) that macOS posts during menu tracking.
-        let srcW = Double(mapper.displayFrame.width) * mapper.scale, srcH = Double(mapper.displayFrame.height) * mapper.scale
-        func onDisplay(_ p: (x: Double, y: Double)) -> Bool { p.x >= -2 && p.y >= -2 && p.x <= srcW + 2 && p.y <= srcH + 2 }
+        func map(_ p: CGPoint, _ host: Double) -> (x: Double, y: Double) {
+            (window?.mapper(at: host) ?? mapper).toSource(p)
+        }
+        // Positional events outside the recording are dropped: other displays, clicks outside the
+        // recorded window, and the synthetic off-screen clicks (e.g. at 20000,20000 pt) that macOS
+        // posts during menu tracking. In a window recording, pointer moves just outside it are kept,
+        // so the cursor glides out over the edge (where the content mask clips it) instead of freezing.
+        let srcW = window?.videoWidth ?? Double(mapper.displayFrame.width) * mapper.scale
+        let srcH = window?.videoHeight ?? Double(mapper.displayFrame.height) * mapper.scale
+        func inside(_ p: (x: Double, y: Double), margin: Double) -> Bool {
+            p.x >= -margin && p.y >= -margin && p.x <= srcW + margin && p.y <= srcH + margin
+        }
+        func keep(_ r: Raw) -> Bool {
+            switch r.kind {
+            case .key: return true
+            case .move where window != nil: return inside(map(r.location, r.host), margin: max(srcW, srcH) * 0.5)
+            default: return inside(map(r.location, r.host), margin: 2)
+            }
+        }
 
         var log = EventLog()
         var lastBefore: Raw?
         for r in raws {
             let t = r.host - origin
-            if case .key = r.kind {} else if !onDisplay(mapper.toSource(r.location)) { continue }
+            if !keep(r) { continue }
             if t < 0 {
                 if case .move = r.kind { lastBefore = r }
                 continue
             }
             if t > duration { break }
-            let p = mapper.toSource(r.location)
+            let p = map(r.location, r.host)
             switch r.kind {
             case .move:
                 log.mouse.append(MouseEvent(t: t, x: p.x, y: p.y))
@@ -214,13 +230,14 @@ final class EventRecorder {
             }
         }
         if let b = lastBefore {
-            let p = mapper.toSource(b.location)
+            let p = map(b.location, b.host)
             log.mouse.insert(MouseEvent(t: 0, x: p.x, y: p.y), at: 0)
         }
         let rects = focuses.compactMap { f -> FocusRect? in
             let t = f.host - origin
             guard t >= 0, t <= duration else { return nil }
-            let r = mapper.toSource(rect: f.rect)
+            let r = (window?.mapper(at: f.host) ?? mapper).toSource(rect: f.rect)
+            guard inside((r.x + r.w / 2, r.y + r.h / 2), margin: 2) else { return nil }
             return FocusRect(t: t, x: r.x, y: r.y, w: r.w, h: r.h)
         }
         log.focusRects = rects.isEmpty ? nil : rects

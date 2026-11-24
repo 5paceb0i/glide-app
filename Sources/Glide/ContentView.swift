@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Group {
@@ -18,7 +19,11 @@ struct ContentView: View {
                 PermissionsView()
             }
         }
-        .onAppear { model.refreshPermissions() }
+        .background(WindowAccessor { model.attachMainWindow($0) })
+        .onAppear {
+            model.refreshPermissions()
+            model.openMainWindowAction = { openWindow(id: "main") }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshPermissions()
         }
@@ -71,9 +76,9 @@ private struct MainPane: View {
     private var toolbar: some View {
         HStack(spacing: 10) {
             Button {
-                Task { await model.toggleRecording() }
+                if model.isRecording { Task { await model.stopRecording() } } else { model.showRecordingBar() }
             } label: {
-                Label(model.isRecording ? "Stop" : "Record",
+                Label(model.isRecording ? "Stop" : "New Recording",
                       systemImage: model.isRecording ? "stop.circle.fill" : "record.circle")
                     .frame(minWidth: 80)
             }
@@ -81,8 +86,7 @@ private struct MainPane: View {
             .buttonStyle(.borderedProminent)
             .tint(model.isRecording ? .gray : .red)
             .disabled(model.phase == .starting || model.phase == .saving)
-
-            RecordingSources()
+            .help("Choose what to record (⌘N)")
 
             Button("Open Project…") { model.openProject() }
                 .disabled(model.isBusy)
@@ -101,7 +105,7 @@ private struct MainPane: View {
             Image(systemName: "rectangle.dashed.badge.record")
                 .font(.system(size: 48, weight: .light))
                 .foregroundStyle(.secondary)
-            Text("Press Record to capture the display under the mouse.")
+            Text("Click New Recording to choose a display or window to record.")
                 .foregroundStyle(.secondary)
             Text("Stop with ⌘⇧2 or from the menu bar. Recordings are saved to ~/Movies/Glide.")
                 .font(.callout)

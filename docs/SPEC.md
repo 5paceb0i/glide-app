@@ -27,6 +27,12 @@
 - Volumes are per project (`edits.volumes`), undoable. Webcam look (position, shape, size, mirror, shrink while zoomed) is in `RenderSettings`; the shader draws it last as an SDF bubble with a shadow.
 - `glide-sync make` / `analyze` is the A/V sync test (a flash+beep video instead of a clap: it also measures system audio and the webcam). Checked on synthetic data: export at 1× is sample-exact; at 2× beep onsets land within ~10 ms (time-stretch smear, < 1 frame).
 
+## Implementation notes (M4)
+
+- **Recording bar** (user request, first M4 item): Glide opens to a floating bar at the bottom of the screen: source dropdown (displays + windows, front to back, with app icons), system audio / mic / camera toggles (hold for devices), Record, close. It belongs to Glide, so it is never captured; while recording it becomes Stop + elapsed time. Choosing a source briefly outlines it on screen. ⌘N / "New Recording" opens it; ⌘R still records immediately with the last choice; the Dock icon brings back the editor. The editor opens after a recording.
+- **Window recording** uses `SCContentFilter(desktopIndependentWindow:)`: only that window, even when covered, at its native pixel size, without its shadow (the renderer draws one). Its frame is polled at 30 Hz so input events map into the window while it moves; a resized window is scaled to fit the fixed video size (aspect kept, centered) and events follow that. Clicks/scrolls outside the window are dropped; pointer moves just outside are kept so the cursor slides out under the content mask. The transparent rounded corners (~11 pt) are masked in the shader to show the background. `manifest.source` records what was captured.
+- **Display choice**: any display; nil target = the display under the pointer.
+
 ## 0. Goal & philosophy
 
 A Screen Studio–quality recorder for macOS. Quality beats feature count.

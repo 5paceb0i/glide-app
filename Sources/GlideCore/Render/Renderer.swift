@@ -371,7 +371,7 @@ public final class Renderer {
             }
         }
         u.src = SIMD4(Float(srcW), Float(srcH), Float(maxLevel), Float(n))
-        u.cursorInfo = SIMD4(cursorTex != nil ? 1 : 0, 0, 0, 0)
+        u.cursorInfo = SIMD4(cursorTex != nil ? 1 : 0, Float(project.manifest.source?.cornerRadius ?? 0), 0, 0)
 
         // Click ripples (frame time only; not motion-blurred).
         if settings.clickRipple {

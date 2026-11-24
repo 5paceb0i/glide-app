@@ -20,7 +20,7 @@ struct Uniforms {
     float4 bgTo;        // sRGB-encoded rgb
     float4 bgXform;     // image cover mapping: uv = p * xy + zw
     float4 src;         // srcW, srcH, maxMipLevel, sampleCount
-    float4 cursorInfo;  // hasCursor, unused…
+    float4 cursorInfo;  // hasCursor, source corner radius (src px; window recordings), unused…
     float4 ripple[4];   // x, y (output px), radius, alpha
     float4 rippleInfo;  // count, ring width (px)
     float4 camRect;     // webcam bubble x, y, w, h (output px)
@@ -135,6 +135,8 @@ fragment float4 glideFragment(VOut in [[stage_in]],
         col = srgbToLinear(mix(u.bgFrom.rgb, u.bgTo.rgb, t));
     }
 
+    float3 bgCol = col;
+
     // Soft drop shadow under the content rect.
     float R = max(u.look.y, 1.0);
     float sd = roundedRectSDF(p - float2(0.0, u.look.w), u.content, u.look.x);
@@ -149,11 +151,18 @@ fragment float4 glideFragment(VOut in [[stage_in]],
         float2 srcSize = u.src.xy;
         int n = int(u.src.w);
         bool hasCursor = u.cursorInfo.x > 0.5;
+        float srcRadius = u.cursorInfo.y;
         float3 acc = 0.0;
         for (int i = 0; i < n; i++) {
             SubSample ss = subs[i];
             float2 srcPx = ss.view.xy + local * ss.view.z;
             float3 c = sampleScreen(screen, screenSampler, srcPx / srcSize, ss.view.w, u.src.z);
+            if (srcRadius > 0.0) {
+                // A recorded window's rounded corners are transparent (black) in the capture: show the
+                // background there, anti-aliased over ~1 output px.
+                float wd = roundedRectSDF(srcPx, float4(0.0, 0.0, srcSize), srcRadius) / max(ss.view.z, 1e-3);
+                c = mix(bgCol, c, clamp(0.5 - wd, 0.0, 1.0));
+            }
             if (hasCursor) {
                 float2 cuv = (p - ss.cursor.xy) / ss.cursor.zw;
                 if (all(cuv >= 0.0) && all(cuv <= 1.0)) {

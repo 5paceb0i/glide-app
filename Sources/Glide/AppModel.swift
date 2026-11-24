@@ -5,6 +5,8 @@ import SwiftUI
 
 @MainActor
 final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
     enum Phase: Equatable {
         case idle
         case starting
@@ -52,6 +54,15 @@ final class AppModel: ObservableObject {
     @Published var recordingOptions = RecordingOptions() {
         didSet { if let d = try? JSONEncoder().encode(recordingOptions) { UserDefaults.standard.set(d, forKey: Self.sourcesKey) } }
     }
+
+    /// Displays and windows offered in the recording bar.
+    @Published var captureChoices = CaptureChoices()
+    let recordingBar = RecordingBarController()
+    /// The editor window (once SwiftUI created it) and a way to reopen it after it was closed.
+    weak var mainWindow: NSWindow?
+    var openMainWindowAction: (() -> Void)?
+    private var launched = false
+    private var appIcons: [pid_t: NSImage] = [:]
 
     private var session: RecordingSession?
     var renderTask: Task<Void, Never>?
@@ -119,6 +130,7 @@ final class AppModel: ObservableObject {
         refreshPermissions()
         guard permissionsGranted else {
             phase = .failed("Grant Screen Recording and Accessibility first.")
+            recordingBar.hide()
             showMainWindow()
             return
         }
@@ -128,6 +140,11 @@ final class AppModel: ObservableObject {
         hideWindows()
         // Give the window server a moment to actually remove our windows.
         try? await Task.sleep(nanoseconds: 250_000_000)
+        // A recorded window should be in front, ready to use.
+        if case .window(let id) = recordingOptions.target,
+           let w = captureChoices.windows.first(where: { $0.id == id }) {
+            NSRunningApplication(processIdentifier: w.pid)?.activate()
+        }
         // Devices that lost permission (or were unplugged) are skipped rather than failing the recording.
         var options = recordingOptions
         if options.microphone && AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { options.microphone = false }
@@ -139,9 +156,11 @@ final class AppModel: ObservableObject {
             recordingStartedAt = Date()
             phase = .recording
             hotKey.register()
+            if !recordingBar.isVisible { recordingBar.show(model: self, activate: false) }
         } catch {
-            phase = .failed("Could not start recording: \(error)")
+            phase = .failed("Could not start recording: \(Self.describe(error))")
             restoreWindows()
+            if !recordingBar.isVisible { showMainWindow() }
         }
     }
 
@@ -155,12 +174,16 @@ final class AppModel: ObservableObject {
             recordingStartedAt = nil
             restoreWindows()
             phase = .idle
+            recordingBar.hide()
             openInEditor(project)
+            showMainWindow()
         } catch {
             self.session = nil
             recordingStartedAt = nil
             restoreWindows()
-            phase = .failed("Saving the recording failed: \(error)")
+            phase = .failed("Saving the recording failed: \(Self.describe(error))")
+            recordingBar.hide()
+            showMainWindow()
         }
     }
 
@@ -233,7 +256,106 @@ final class AppModel: ObservableObject {
 
     func showMainWindow() {
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        if let w = mainWindow ?? NSApp.windows.first(where: { $0.canBecomeMain }) {
+            w.alphaValue = 1
+            w.makeKeyAndOrderFront(nil)
+        } else {
+            openMainWindowAction?()
+        }
+    }
+
+    var mainWindowVisible: Bool { mainWindow?.isVisible ?? false }
+
+    /// Called when the editor window appears. On launch, the app opens to the recording bar alone.
+    func attachMainWindow(_ w: NSWindow) {
+        mainWindow = w
+        guard !launched else { return }
+        launched = true
+        refreshPermissions()
+        guard permissionsGranted else { return } // the window shows the permissions screen
+        w.alphaValue = 0
+        DispatchQueue.main.async {
+            w.orderOut(nil)
+            w.alphaValue = 1
+        }
+        showRecordingBar()
+    }
+
+    // MARK: Recording bar
+
+    func showRecordingBar() {
+        refreshPermissions()
+        guard permissionsGranted else {
+            phase = .failed("Grant Screen Recording and Accessibility first.")
+            showMainWindow()
+            return
+        }
+        if case .failed = phase { phase = .idle }
+        recordingBar.show(model: self)
+    }
+
+    /// Closing the bar without recording returns to the editor (unless it is already open).
+    func hideRecordingBar() {
+        recordingBar.hide()
+        if case .failed = phase { phase = .idle }
+        if !mainWindowVisible { showMainWindow() }
+    }
+
+    func refreshCaptureChoices() async {
+        guard let c = try? await CaptureChoices.load() else { return }
+        if c != captureChoices { captureChoices = c }
+        // A chosen window that has closed falls back to the display under the pointer.
+        if case .window(let id) = recordingOptions.target, !c.windows.contains(where: { $0.id == id }), !isBusy {
+            recordingOptions.target = nil
+        }
+        if case .display(let id) = recordingOptions.target, !c.displays.contains(where: { $0.id == id }) {
+            recordingOptions.target = nil
+        }
+    }
+
+    /// The target the next recording will use (nil target = display under the pointer).
+    var effectiveTarget: CaptureTarget {
+        recordingOptions.target ?? .display(CaptureChoices.displayUnderMouse())
+    }
+
+    var targetIsWindow: Bool {
+        if case .window = effectiveTarget { return true }
+        return false
+    }
+
+    var targetName: String {
+        switch effectiveTarget {
+        case .display(let id):
+            return captureChoices.displays.first { $0.id == id }?.name ?? "Display"
+        case .window(let id):
+            guard let w = captureChoices.windows.first(where: { $0.id == id }) else { return "Window" }
+            let t = w.title.trimmingCharacters(in: .whitespaces)
+            return t.isEmpty ? w.appName : "\(w.appName) — \(t)"
+        }
+    }
+
+    func chooseTarget(_ t: CaptureTarget) {
+        recordingOptions.target = t
+        switch t {
+        case .display(let id):
+            if let d = captureChoices.displays.first(where: { $0.id == id }) { recordingBar.flash(d.frame) }
+        case .window(let id):
+            if let w = captureChoices.windows.first(where: { $0.id == id }) { recordingBar.flash(w.frame) }
+        }
+    }
+
+    func appIcon(pid: pid_t) -> NSImage {
+        if let i = appIcons[pid] { return i }
+        let icon = (NSRunningApplication(processIdentifier: pid)?.icon ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil))
+        let img = (icon?.copy() as? NSImage) ?? NSImage()
+        img.size = NSSize(width: 16, height: 16)
+        appIcons[pid] = img
+        return img
+    }
+
+    static func describe(_ error: Error) -> String {
+        if case GlideError.message(let m) = error { return m }
+        return error.localizedDescription
     }
 
     // MARK: Recording sources

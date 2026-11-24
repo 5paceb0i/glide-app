@@ -10,10 +10,12 @@ public struct RecordingOptions: Codable, Equatable {
     public var microphoneID: String? = nil
     public var camera = false
     public var cameraID: String? = nil
+    /// What to capture. nil = the display under the mouse pointer.
+    public var target: CaptureTarget? = nil
     public init() {}
 }
 
-/// Records one display (the one under the mouse) into a `.glide` project: raw screen without the
+/// Records one display or window (`RecordingOptions.target`) into a `.glide` project: raw screen without the
 /// cursor, the input event log, cursor sprites, and optionally system audio, a microphone and a
 /// webcam, all on the host clock.
 public final class RecordingSession {
@@ -33,6 +35,8 @@ public final class RecordingSession {
     private var systemAudio: AudioTrackWriter?
     private var mic: MicRecorder?
     private var webcam: WebcamRecorder?
+    private var windowTracker: WindowFrameTracker?
+    private var sourceInfo = CaptureSourceInfo(kind: "display")
 
     public init(projectURL: URL, options: RecordingOptions = RecordingOptions()) {
         self.projectURL = projectURL
@@ -51,24 +55,47 @@ public final class RecordingSession {
             throw GlideError.message("Glide needs the Screen Recording permission.")
         }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        let mouse = CGEvent(source: nil)?.location ?? .zero
-        guard let display = content.displays.first(where: { CGDisplayBounds($0.displayID).contains(mouse) })
-            ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() })
-            ?? content.displays.first else {
-            throw GlideError.message("No display available to record.")
-        }
-        displayID = display.displayID
-        displayFrame = CGDisplayBounds(displayID)
-        if let mode = CGDisplayCopyDisplayMode(displayID), displayFrame.width > 0 {
-            pixelSize = (mode.pixelWidth, mode.pixelHeight)
-            scale = Double(mode.pixelWidth) / Double(displayFrame.width)
+        let ownApps = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let filter: SCContentFilter
+        var window: SCWindow?
+        if case .window(let id) = options.target {
+            guard let w = content.windows.first(where: { $0.windowID == id }) else {
+                throw GlideError.message("The window you chose is no longer open. Pick it again.")
+            }
+            window = w
+            filter = SCContentFilter(desktopIndependentWindow: w)
+            // Window corners are rounded (~10 pt on macOS 14–15) and transparent in the capture.
+            let s = Double(filter.pointPixelScale)
+            scale = s
+            pixelSize = (Self.even(Double(filter.contentRect.width) * s), Self.even(Double(filter.contentRect.height) * s))
+            displayFrame = w.frame
+            let center = CGPoint(x: w.frame.midX, y: w.frame.midY)
+            displayID = content.displays.first(where: { CGDisplayBounds($0.displayID).contains(center) })?.displayID ?? CGMainDisplayID()
+            sourceInfo = CaptureSourceInfo(kind: "window", name: w.title, appName: w.owningApplication?.applicationName,
+                                           bundleID: w.owningApplication?.bundleIdentifier, cornerRadius: 11 * s)
         } else {
-            scale = 2
-            pixelSize = (Int(displayFrame.width * 2), Int(displayFrame.height * 2))
+            var wanted = CaptureChoices.displayUnderMouse()
+            if case .display(let id) = options.target { wanted = id }
+            guard let display = content.displays.first(where: { $0.displayID == wanted })
+                ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() })
+                ?? content.displays.first else {
+                throw GlideError.message("No display available to record.")
+            }
+            filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
+            displayID = display.displayID
+            displayFrame = CGDisplayBounds(displayID)
+            if let mode = CGDisplayCopyDisplayMode(displayID), displayFrame.width > 0 {
+                pixelSize = (mode.pixelWidth, mode.pixelHeight)
+                scale = Double(mode.pixelWidth) / Double(displayFrame.width)
+            } else {
+                scale = 2
+                pixelSize = (Int(displayFrame.width * 2), Int(displayFrame.height * 2))
+            }
+            let names = await MainActor.run { CaptureChoices.displayNames() }
+            sourceInfo = CaptureSourceInfo(kind: "display", name: names[displayID])
         }
 
         try GlideProject.createDirectories(at: projectURL)
-        let ownApps = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
 
         // Devices first (opening them is slow); their samples before the first screen frame are
         // simply at negative recording time.
@@ -94,14 +121,20 @@ public final class RecordingSession {
         }
 
         try events.start()
+        if let window {
+            let t = WindowFrameTracker(windowID: window.windowID)
+            t.start(initial: window.frame)
+            windowTracker = t
+        }
         let tracker = CursorTracker(directory: projectURL.appendingPathComponent("cursors"))
         cursors = tracker
         await MainActor.run { tracker.start() }
         do {
-            try await screen.start(display: display, excludingApps: ownApps, width: pixelSize.w, height: pixelSize.h,
+            try await screen.start(filter: filter, isWindow: window != nil, width: pixelSize.w, height: pixelSize.h,
                                    url: projectURL.appendingPathComponent("screen.mov"), systemAudio: systemAudio)
         } catch {
             events.stop()
+            _ = windowTracker?.stop()
             mic?.stop()
             _ = await webcam?.stop()
             await MainActor.run { tracker.stop() }
@@ -109,6 +142,9 @@ public final class RecordingSession {
         }
         isRecording = true
     }
+
+    /// HEVC wants even dimensions.
+    static func even(_ v: Double) -> Int { max(Int(v.rounded()) & ~1, 2) }
 
     /// Stops recording and writes the project. Returns the saved project.
     public func stop() async throws -> GlideProject {
@@ -119,11 +155,13 @@ public final class RecordingSession {
             result = try await screen.stop(endTime: endTime)
         } catch {
             events.stop()
+            _ = windowTracker?.stop()
             mic?.stop()
             _ = await webcam?.stop()
             throw error
         }
         events.stop()
+        let windowFrames = windowTracker?.stop()
         mic?.stop()
         let webcamStart = await webcam?.stop()
         if let cursors { await MainActor.run { cursors.stop() } }
@@ -144,7 +182,8 @@ public final class RecordingSession {
         }
         let duration = max(endTime.seconds - origin, 1.0 / 60.0)
         let mapper = CoordinateMapper(displayFrame: displayFrame, scale: scale)
-        var log = events.buildLog(origin: origin, duration: duration, mapper: mapper)
+        let moving = windowFrames.map { MovingWindowMapper(frames: $0, videoWidth: Double(pixelSize.w), videoHeight: Double(pixelSize.h)) }
+        var log = events.buildLog(origin: origin, duration: duration, mapper: mapper, window: moving)
         log.cursors = cursors?.cursorEvents(origin: origin, duration: duration, scale: scale) ?? []
 
         var manifest = Manifest(displayID: displayID, displayX: displayFrame.minX, displayY: displayFrame.minY,
@@ -153,6 +192,7 @@ public final class RecordingSession {
                                 startHostTime: origin, duration: duration)
         manifest.audio = audio.isEmpty ? nil : audio
         manifest.webcam = webcamTrack
+        manifest.source = sourceInfo
         let project = GlideProject(url: projectURL, manifest: manifest, events: log)
         try project.save(includeSettings: false)
         NSLog("Glide: recorded %.2fs, %d frames written, %d dropped; audio %@; webcam %d frames", duration, result.frames,

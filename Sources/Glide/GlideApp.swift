@@ -3,7 +3,8 @@ import SwiftUI
 
 @main
 struct GlideApp: App {
-    @StateObject private var model = AppModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var model = AppModel.shared
 
     var body: some Scene {
         Window("Glide", id: "main") {
@@ -22,7 +23,10 @@ struct GlideApp: App {
                     .disabled(!model.canRedo)
             }
             CommandGroup(replacing: .newItem) {
-                Button(model.isRecording ? "Stop Recording" : "Record") {
+                Button("New Recording…") { model.showRecordingBar() }
+                    .keyboardShortcut("n", modifiers: [.command])
+                    .disabled(model.isBusy)
+                Button(model.isRecording ? "Stop Recording" : "Record Now") {
                     Task { await model.toggleRecording() }
                 }
                 .keyboardShortcut("r", modifiers: [.command])
@@ -53,11 +57,22 @@ private struct MenuBarContent: View {
         if model.isRecording {
             Button("Stop Recording  (⌘⇧2)") { Task { await model.stopRecording() } }
         } else {
-            Button("Record") { Task { await model.startRecording() } }
+            Button("New Recording…") { model.showRecordingBar() }
                 .disabled(model.isBusy)
         }
         Divider()
         Button("Show Glide") { model.showMainWindow() }
         Button("Quit Glide") { NSApp.terminate(nil) }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Clicking the Dock icon brings the editor back (the app may be showing only the recording bar).
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        MainActor.assumeIsolated {
+            let model = AppModel.shared
+            if !model.mainWindowVisible && !model.isBusy { model.showMainWindow() }
+        }
+        return false
     }
 }

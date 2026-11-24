@@ -1,0 +1,177 @@
+import AppKit
+import ScreenCaptureKit
+
+/// What a recording captures: a whole display, or a single window (captured on its own, so other
+/// windows covering it don't show and it can move around).
+public enum CaptureTarget: Codable, Hashable {
+    case display(UInt32)
+    case window(UInt32)
+}
+
+/// Stored in the manifest: what was recorded.
+public struct CaptureSourceInfo: Codable, Equatable {
+    /// "display" | "window"
+    public var kind: String
+    /// Display name, or the window title.
+    public var name: String?
+    public var appName: String?
+    public var bundleID: String?
+    /// Window recordings: radius (source px) of the window's rounded corners, which are transparent
+    /// in the capture. The renderer shows the background there instead of black.
+    public var cornerRadius: Double?
+
+    public init(kind: String, name: String? = nil, appName: String? = nil, bundleID: String? = nil, cornerRadius: Double? = nil) {
+        self.kind = kind; self.name = name; self.appName = appName; self.bundleID = bundleID; self.cornerRadius = cornerRadius
+    }
+}
+
+/// The displays and windows that can be recorded right now.
+public struct CaptureChoices: Equatable {
+    public struct Display: Identifiable, Hashable {
+        public var id: UInt32
+        public var name: String
+        /// Global points, top-left origin.
+        public var frame: CGRect
+    }
+
+    public struct Window: Identifiable, Hashable {
+        public var id: UInt32
+        public var title: String
+        public var appName: String
+        public var bundleID: String?
+        public var pid: pid_t
+        /// Global points, top-left origin.
+        public var frame: CGRect
+    }
+
+    public var displays: [Display] = []
+    /// Front to back.
+    public var windows: [Window] = []
+
+    public init(displays: [Display] = [], windows: [Window] = []) {
+        self.displays = displays
+        self.windows = windows
+    }
+
+    /// Apps whose windows are never offered (system UI layers).
+    static let hiddenBundles: Set<String> = [
+        "com.apple.dock", "com.apple.WindowManager", "com.apple.controlcenter", "com.apple.notificationcenterui",
+        "com.apple.Spotlight", "com.apple.systemuiserver", "com.apple.wallpaper.agent", "com.apple.screencaptureui",
+    ]
+
+    public static func load() async throws -> CaptureChoices {
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        let names = await MainActor.run { displayNames() }
+        let displays = content.displays.map { d in
+            Display(id: d.displayID, name: names[d.displayID] ?? "Display \(d.displayID)", frame: CGDisplayBounds(d.displayID))
+        }
+        .sorted { a, b in (a.id == CGMainDisplayID() ? 0 : 1, a.frame.minX) < (b.id == CGMainDisplayID() ? 0 : 1, b.frame.minX) }
+
+        // SCShareableContent's order is unspecified; CGWindowList is front to back.
+        var zOrder: [UInt32: Int] = [:]
+        if let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+            for (i, w) in list.enumerated() {
+                if let n = w[kCGWindowNumber as String] as? UInt32 { zOrder[n] = i }
+            }
+        }
+        let me = ProcessInfo.processInfo.processIdentifier
+        let windows = content.windows.compactMap { w -> Window? in
+            guard w.isOnScreen, w.windowLayer == 0, w.frame.width >= 120, w.frame.height >= 80,
+                  let app = w.owningApplication, app.processID != me,
+                  !hiddenBundles.contains(app.bundleIdentifier) else { return nil }
+            let appName = app.applicationName.isEmpty ? app.bundleIdentifier : app.applicationName
+            return Window(id: w.windowID, title: w.title ?? "", appName: appName, bundleID: app.bundleIdentifier,
+                          pid: app.processID, frame: w.frame)
+        }
+        .sorted { (zOrder[$0.id] ?? .max) < (zOrder[$1.id] ?? .max) }
+        return CaptureChoices(displays: displays, windows: windows)
+    }
+
+    @MainActor static func displayNames() -> [UInt32: String] {
+        var out: [UInt32: String] = [:]
+        for s in NSScreen.screens {
+            if let n = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
+                out[n.uint32Value] = s.localizedName
+            }
+        }
+        return out
+    }
+
+    /// The display under the mouse pointer (falls back to the main display).
+    public static func displayUnderMouse() -> UInt32 {
+        let mouse = CGEvent(source: nil)?.location ?? .zero
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        var count: UInt32 = 0
+        if CGGetDisplaysWithPoint(mouse, 16, &ids, &count) == .success, count > 0 { return ids[0] }
+        return CGMainDisplayID()
+    }
+}
+
+/// Polls a window's frame (~30 Hz) while it is recorded, so input events can be mapped into the
+/// window's pixels even when it is moved or resized.
+final class WindowFrameTracker {
+    private let windowID: CGWindowID
+    private let queue = DispatchQueue(label: "glide.capture.window-frame", qos: .userInitiated)
+    private var timer: DispatchSourceTimer?
+    private let lock = NSLock()
+    private var frames: [(host: Double, rect: CGRect)] = []
+
+    init(windowID: CGWindowID) { self.windowID = windowID }
+
+    static func frame(of id: CGWindowID) -> CGRect? {
+        guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]],
+              let dict = list.first?[kCGWindowBounds as String] as? NSDictionary else { return nil }
+        return CGRect(dictionaryRepresentation: dict as CFDictionary)
+    }
+
+    func start(initial: CGRect) {
+        frames = [(EventRecorder.now(), initial)]
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now(), repeating: 1.0 / 30.0)
+        t.setEventHandler { [weak self] in self?.poll() }
+        t.resume()
+        timer = t
+    }
+
+    private func poll() {
+        guard let r = Self.frame(of: windowID) else { return }
+        let host = EventRecorder.now()
+        lock.lock(); defer { lock.unlock() }
+        if frames.last?.rect != r { frames.append((host, r)) }
+    }
+
+    func stop() -> [(host: Double, rect: CGRect)] {
+        timer?.cancel()
+        timer = nil
+        queue.sync {}
+        lock.lock(); defer { lock.unlock() }
+        return frames
+    }
+}
+
+/// Maps global points to source pixels for a window recording, following the window's frame over
+/// time. ScreenCaptureKit scales a resized window to fit the (fixed) video size, keeping its aspect
+/// ratio, centered.
+struct MovingWindowMapper {
+    var frames: [(host: Double, rect: CGRect)]
+    var videoWidth: Double
+    var videoHeight: Double
+
+    func mapper(at host: Double) -> CoordinateMapper {
+        var rect = frames.first?.rect ?? CGRect(x: 0, y: 0, width: videoWidth, height: videoHeight)
+        // Latest frame at or before `host` (frames are in time order).
+        var lo = 0, hi = frames.count - 1
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            if frames[mid].host <= host { rect = frames[mid].rect; lo = mid + 1 } else { hi = mid - 1 }
+        }
+        return Self.mapper(windowFrame: rect, videoWidth: videoWidth, videoHeight: videoHeight)
+    }
+
+    static func mapper(windowFrame r: CGRect, videoWidth W: Double, videoHeight H: Double) -> CoordinateMapper {
+        let s = min(W / max(Double(r.width), 1), H / max(Double(r.height), 1)) // px per point
+        let ox = (W - Double(r.width) * s) / 2, oy = (H - Double(r.height) * s) / 2
+        return CoordinateMapper(displayFrame: CGRect(x: Double(r.minX) - ox / s, y: Double(r.minY) - oy / s, width: W / s, height: H / s),
+                                scale: s)
+    }
+}
