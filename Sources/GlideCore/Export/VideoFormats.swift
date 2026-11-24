@@ -25,8 +25,9 @@ public enum ColorTags {
 public enum RawVideoFormat {
     /// Writer settings for the raw (no cursor) capture: HEVC at a high bitrate. Visually lossless
     /// matters because the renderer zooms into it.
-    public static func writerSettings(width: Int, height: Int) -> [String: Any] {
-        let bitrate = Double(width * height) * 60.0 * 0.15
+    public static func writerSettings(width: Int, height: Int, fps: Double = 60) -> [String: Any] {
+        // ~0.15 bits/px per frame up to 60 fps; frames beyond that differ less, so cost less.
+        let bitrate = Double(width * height) * (min(fps, 60) * 0.15 + max(fps - 60, 0) * 0.08)
         return [
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: width,
@@ -34,7 +35,7 @@ public enum RawVideoFormat {
             AVVideoColorPropertiesKey: ColorTags.videoColorProperties,
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: bitrate,
-                AVVideoExpectedSourceFrameRateKey: 60,
+                AVVideoExpectedSourceFrameRateKey: Int(fps.rounded()),
                 AVVideoMaxKeyFrameIntervalDurationKey: 2.0,
                 AVVideoAllowFrameReorderingKey: false,
                 AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main_AutoLevel as String,

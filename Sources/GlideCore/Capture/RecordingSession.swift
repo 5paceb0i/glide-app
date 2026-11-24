@@ -39,6 +39,8 @@ public final class RecordingSession {
     /// Window recordings: the display the window is captured from, and the current crop.
     private var captureDisplayFrame = CGRect.zero
     private var sourceRect: CGRect?
+    /// Capture rate: the display's refresh rate (60, 120 on ProMotion, …).
+    private var fps = 60.0
     private var sourceInfo = CaptureSourceInfo(kind: "display")
 
     public init(projectURL: URL, options: RecordingOptions = RecordingOptions()) {
@@ -73,14 +75,17 @@ public final class RecordingSession {
                 throw GlideError.message("No display available to record.")
             }
             displayID = display.displayID
-            filter = SCContentFilter(display: display, including: [w])
+            // The whole display (minus Glide), cropped to the window. Any filter that names the window
+            // (desktop-independent, or display-including-windows) makes macOS badge the window's
+            // title bar as shared, and that badge is then in the recording.
+            filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
             let s = Double(filter.pointPixelScale)
             scale = s
             pixelSize = (Self.even(Double(w.frame.width) * s), Self.even(Double(w.frame.height) * s))
             displayFrame = w.frame
             captureDisplayFrame = CGDisplayBounds(display.displayID)
             sourceRect = windowSourceRect(w.frame)
-            // Window corners are rounded (~10 pt on macOS 14–15) and transparent in the capture.
+            // Window corners are rounded (~10 pt on macOS 14–15); the desktop behind them is masked out.
             sourceInfo = CaptureSourceInfo(kind: "window", name: w.title, appName: w.owningApplication?.applicationName,
                                            bundleID: w.owningApplication?.bundleIdentifier, cornerRadius: 11 * s)
         } else {
@@ -105,6 +110,7 @@ public final class RecordingSession {
             sourceInfo = CaptureSourceInfo(kind: "display", name: names[displayID])
         }
 
+        fps = await MainActor.run { Self.refreshRate(of: displayID) }
         try GlideProject.createDirectories(at: projectURL)
 
         // Devices first (opening them is slow); their samples before the first screen frame are
@@ -145,6 +151,7 @@ public final class RecordingSession {
         await MainActor.run { tracker.start() }
         do {
             try await screen.start(filter: filter, sourceRect: sourceRect, width: pixelSize.w, height: pixelSize.h,
+                                   fps: fps,
                                    url: projectURL.appendingPathComponent("screen.mov"), systemAudio: systemAudio)
         } catch {
             events.stop()
@@ -162,6 +169,17 @@ public final class RecordingSession {
     private func windowSourceRect(_ frame: CGRect) -> CGRect {
         let m = MovingWindowMapper.mapper(windowFrame: frame, videoWidth: Double(pixelSize.w), videoHeight: Double(pixelSize.h))
         return m.displayFrame.offsetBy(dx: -captureDisplayFrame.minX, dy: -captureDisplayFrame.minY)
+    }
+
+    /// The display's maximum refresh rate, clamped to 24…120 (60 if unknown).
+    @MainActor static func refreshRate(of id: CGDirectDisplayID) -> Double {
+        let screen = NSScreen.screens.first {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
+        }
+        var hz = Double(screen?.maximumFramesPerSecond ?? 0)
+        if hz <= 0 { hz = CGDisplayCopyDisplayMode(id)?.refreshRate ?? 0 }
+        if hz <= 0 { hz = 60 }
+        return min(max(hz.rounded(), 24), 120)
     }
 
     /// HEVC wants even dimensions.
@@ -209,7 +227,7 @@ public final class RecordingSession {
 
         var manifest = Manifest(displayID: displayID, displayX: displayFrame.minX, displayY: displayFrame.minY,
                                 displayWidth: displayFrame.width, displayHeight: displayFrame.height, scaleFactor: scale,
-                                videoWidth: pixelSize.w, videoHeight: pixelSize.h, fps: 60,
+                                videoWidth: pixelSize.w, videoHeight: pixelSize.h, fps: fps,
                                 startHostTime: origin, duration: duration)
         manifest.audio = audio.isEmpty ? nil : audio
         manifest.webcam = webcamTrack

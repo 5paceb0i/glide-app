@@ -24,12 +24,12 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private(set) var streamError: Error?
 
     /// `sourceRect` (display-local points) crops the display, e.g. to a window; nil = whole display.
-    func start(filter: SCContentFilter, sourceRect: CGRect?, width: Int, height: Int, url: URL,
+    func start(filter: SCContentFilter, sourceRect: CGRect?, width: Int, height: Int, fps: Double = 60, url: URL,
                systemAudio: AudioTrackWriter? = nil) async throws {
         self.systemAudio = systemAudio
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: RawVideoFormat.writerSettings(width: width, height: height))
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: RawVideoFormat.writerSettings(width: width, height: height, fps: fps))
         input.expectsMediaDataInRealTime = true
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         writer.add(input)
@@ -39,14 +39,13 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         let config = SCStreamConfiguration()
         config.width = width
         config.height = height
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps.rounded()))
         config.showsCursor = false
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.colorSpaceName = CGColorSpace.sRGB
         config.queueDepth = 8
         if let sourceRect {
-            // Window recording: the display filtered down to that one window, cropped to it. (Capturing
-            // the window itself, desktop-independent, makes macOS badge its title bar as shared.)
+            // Window recording: the display cropped to the window.
             config.sourceRect = sourceRect
             config.ignoreShadowsDisplay = true // the renderer draws its own shadow
             config.backgroundColor = CGColor.clear
