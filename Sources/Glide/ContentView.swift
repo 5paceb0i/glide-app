@@ -9,11 +9,15 @@ struct ContentView: View {
     var body: some View {
         Group {
             if model.permissionsGranted {
-                HSplitView {
-                    MainPane()
-                        .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
-                    SettingsPanel()
-                        .frame(minWidth: 300, idealWidth: 330, maxWidth: 400)
+                VStack(spacing: 0) {
+                    // Separates the top bar from the editor.
+                    Rectangle().fill(Theme.border).frame(height: 1)
+                    HSplitView {
+                        MainPane()
+                            .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+                        SettingsPanel()
+                            .frame(minWidth: 300, idealWidth: 330, maxWidth: 400)
+                    }
                 }
             } else {
                 PermissionsView()
