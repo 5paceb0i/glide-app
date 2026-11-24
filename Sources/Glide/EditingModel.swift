@@ -11,6 +11,8 @@ extension AppModel {
     var displayedZooms: [ZoomSegment] { edits.zooms ?? autoZooms }
     var zoomsAreEdited: Bool { edits.zooms != nil }
 
+    var speed: Double { edits.playbackSpeed }
+
     var selectedZoom: ZoomSegment? {
         guard let id = selectedZoomID else { return nil }
         return displayedZooms.first { $0.id == id }
@@ -20,6 +22,7 @@ extension AppModel {
         self.edits = edits
         history = EditHistory()
         selectedZoomID = nil
+        clipSelected = false
         refreshAutoZooms()
         updateUndoFlags()
     }
@@ -34,8 +37,11 @@ extension AppModel {
     // MARK: Core mutation
 
     private func apply(_ e: ProjectEdits) {
+        let speedChanged = e.playbackSpeed != edits.playbackSpeed
         edits = e
         project?.edits = e
+        // Automatic zooms are planned on the sped-up timeline, so they change with the speed.
+        if speedChanged { refreshAutoZooms() }
         preview.update(edits: e)
         if let id = selectedZoomID, !displayedZooms.contains(where: { $0.id == id }) { selectedZoomID = nil }
     }
@@ -118,9 +124,10 @@ extension AppModel {
         if let hit = zs.first(where: { t >= $0.start && t <= $0.end }) { selectedZoomID = hit.id; return }
         guard let project else { return }
         var center = (x: Double(project.manifest.videoWidth) / 2, y: Double(project.manifest.videoHeight) / 2)
-        if let plan = preview.renderer?.plan, !plan.cursor.isEmpty { center = plan.cursor.sample(at: t) }
+        if let plan = preview.renderer?.plan, !plan.cursor.isEmpty { center = plan.cursor(at: t) }
+        // 2 s of output time.
         guard let seg = EditOperations.newZoom(in: zs, at: t, duration: duration, scale: min(max(settings.maxZoom, 1.25), 4),
-                                               center: center, settings: settings) else { return }
+                                               center: center, length: 2 * speed, settings: settings) else { return }
         edit { e in e.zooms = (self.zooms(of: e) + [seg]).sorted { $0.start < $1.start } }
         selectedZoomID = seg.id
     }
@@ -143,5 +150,16 @@ extension AppModel {
 
     func resetTrim() {
         edit { $0.trimStart = 0; $0.trimEnd = nil }
+    }
+
+    // MARK: Clip
+
+    func selectClip() {
+        clipSelected = true
+        selectedZoomID = nil
+    }
+
+    func setSpeed(_ v: Double) {
+        edit { $0.speed = abs(v - 1) < 1e-9 ? nil : v }
     }
 }

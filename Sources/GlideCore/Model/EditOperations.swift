@@ -27,12 +27,12 @@ public enum EditOperations {
         return zs
     }
 
-    /// A new zoom at `t` (2 s, or up to the next zoom). Nil if `t` is inside a zoom or there's no room.
+    /// A new zoom at `t` (`length` s, or up to the next zoom). Nil if `t` is inside a zoom or there's no room.
     public static func newZoom(in zooms: [ZoomSegment], at t: Double, duration: Double, scale: Double,
-                               center: (x: Double, y: Double), settings: RenderSettings) -> ZoomSegment? {
+                               center: (x: Double, y: Double), length: Double = 2, settings: RenderSettings) -> ZoomSegment? {
         if zooms.contains(where: { t >= $0.start && t <= $0.end }) { return nil }
         let next = zooms.filter { $0.start > t }.map(\.start).min() ?? duration
-        let end = min(t + 2.0, next)
+        let end = min(t + length, next)
         guard end - t >= minZoomLength else { return nil }
         return .manual(start: t, end: end, scale: scale, centerX: center.x, centerY: center.y, follow: true, settings: settings)
     }

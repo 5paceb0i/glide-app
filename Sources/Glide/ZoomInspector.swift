@@ -31,7 +31,7 @@ struct ZoomInspector: View {
                     }
                 }
                 HStack {
-                    Text(String(format: "%@ – %@", timecode(seg.start), timecode(seg.end)))
+                    Text(String(format: "%@ – %@", timecode(seg.start / model.speed), timecode(seg.end / model.speed)))
                         .monospacedDigit().foregroundStyle(.secondary)
                     Spacer()
                     Button(role: .destructive) { model.deleteZoom(id: seg.id) } label: { Label("Delete", systemImage: "trash") }
@@ -95,5 +95,35 @@ struct ZoomPositionPicker: View {
                 .onEnded { _ in model.endInteractive() })
         }
         .aspectRatio(W / H, contentMode: .fit)
+    }
+}
+
+/// Settings-panel section for the selected clip: its speed and length.
+struct ClipInspector: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if model.clipSelected, model.project != nil {
+            Section("Clip") {
+                Picker("Speed", selection: Binding(get: { model.speed }, set: { model.setSpeed($0) })) {
+                    ForEach(ProjectEdits.speedPresets, id: \.self) { v in
+                        Text(speedLabel(v)).tag(v)
+                    }
+                }
+                .pickerStyle(.menu)
+                let r = model.edits.range(duration: model.duration)
+                LabeledContent("Length") {
+                    Text(model.speed == 1 ? timecode(r.end - r.start)
+                         : "\(timecode(r.end - r.start)) → \(timecode((r.end - r.start) / model.speed))")
+                        .monospacedDigit()
+                }
+                HStack {
+                    if model.speed != 1 { Button("Normal Speed") { model.setSpeed(1) } }
+                    if model.edits.trimStart > 0 || model.edits.trimEnd != nil { Button("Reset Trim") { model.resetTrim() } }
+                }
+                Text("Zooms stay on the moments they frame; automatic zooms are re-timed so they feel the same at any speed.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 }

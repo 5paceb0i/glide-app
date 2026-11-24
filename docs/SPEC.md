@@ -15,6 +15,7 @@
 
 - `edits.json`: `trimStart`/`trimEnd` and `zooms` (nil = automatic). The first edit of a zoom turns the automatic list into an explicit one; "Reset to Automatic Zooms" returns to automatic.
 - Live preview = the export `Renderer` drawing into an MTKView, fed by `PlayerFrameSource` (AVPlayer + AVPlayerItemVideoOutput). `glide-render --preview-stills` checks that path matches export (it differs only by dither noise, ~51 dB PSNR).
+- Added to M2 at the user's request: **clip speed** (1×–2× in 0.1 steps, 2.5×, 3×; `edits.speed`). Click the clip on the timeline (inspector) or right-click it (Speed menu). Zoom times are stored in recording time, so zooms stay on the moments they frame. The camera/cursor are planned on the sped-up timeline (events × 1/speed), so lead-in, hold, merge gap, springs, ripple life and the shutter are all in *output* seconds: automatic zooms re-time (and merge more) as speed rises instead of becoming frantic. The ruler and transport timecodes show output time.
 - Added to M2 at the user's request: **Copy Video to Clipboard** renders to `<project>/exports/<name>.mp4` and puts the file on the pasteboard (as Finder does). An unchanged project reuses the last export.
 
 ## 0. Goal & philosophy

@@ -105,3 +105,19 @@ extension EventLog {
         return c
     }
 }
+
+extension EventLog {
+    /// A copy with every timestamp multiplied by `k` (k = 1 / speed maps recording time to
+    /// timeline time for a sped-up clip).
+    public func timeScaled(by k: Double) -> EventLog {
+        guard k != 1 else { return self }
+        var c = self
+        for i in c.mouse.indices { c.mouse[i].t *= k }
+        for i in c.clicks.indices { c.clicks[i].t *= k }
+        for i in c.scrolls.indices { c.scrolls[i].t *= k }
+        for i in c.keys.indices { c.keys[i].t *= k }
+        for i in c.cursors.indices { c.cursors[i].t *= k }
+        if let f = c.focusRects { c.focusRects = f.map { var r = $0; r.t *= k; return r } }
+        return c
+    }
+}

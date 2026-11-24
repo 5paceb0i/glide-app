@@ -159,8 +159,11 @@ public final class Renderer {
     public var outputRange: (start: Double, end: Double) {
         project.edits.range(duration: project.manifest.duration, fps: settings.fps)
     }
-    public var frameCount: Int { Exporter.frameCount(duration: outputRange.end - outputRange.start, fps: settings.fps) }
-    public func time(forFrame index: Int) -> Double { outputRange.start + Double(index) / settings.fps }
+    public var speed: Double { project.edits.playbackSpeed }
+    /// Output frames: the trimmed range played at `speed`.
+    public var frameCount: Int { Exporter.frameCount(duration: (outputRange.end - outputRange.start) / speed, fps: settings.fps) }
+    /// Recording time shown by output frame `index`.
+    public func time(forFrame index: Int) -> Double { outputRange.start + Double(index) * speed / settings.fps }
 
     // MARK: Geometry
 
@@ -170,13 +173,13 @@ public final class Renderer {
     }
 
     private func view(at t: Double, _ layout: CanvasLayout) -> View {
-        let cam = plan.camera.sample(at: t)
+        let cam = plan.camera(at: t)
         let vw = srcW / cam.scale, vh = srcH / cam.scale
         let ox = cam.centerX - vw / 2, oy = cam.centerY - vh / 2
         let k = vw / layout.contentWidth
         var cxo = 0.0, cyo = 0.0
         if !plan.cursor.isEmpty {
-            let c = plan.cursor.sample(at: t)
+            let c = plan.cursor(at: t)
             cxo = layout.contentX + (c.x - ox) / k
             cyo = layout.contentY + (c.y - oy) / k
         }
@@ -211,7 +214,7 @@ public final class Renderer {
 
     // MARK: Encoding
 
-    /// Renders output frame `index` (time = trim start + index / fps) into a BGRA pixel buffer, synchronously.
+    /// Renders output frame `index` (recording time = trim start + index × speed / fps) into a BGRA pixel buffer, synchronously.
     @discardableResult
     public func renderFrame(index: Int, into pixelBuffer: CVPixelBuffer) throws -> FrameStats {
         let (cb, stats) = try encodeFrame(index: index, into: pixelBuffer)
@@ -271,8 +274,9 @@ public final class Renderer {
             }
         }
 
-        // Shutter sub-samples.
-        let shutter = settings.motionBlur ? settings.shutterAngle / 360.0 / settings.fps : 0
+        // Shutter sub-samples. The shutter is open for a fraction of an *output* frame, which spans
+        // `speed / fps` seconds of recording time.
+        let shutter = settings.motionBlur ? settings.shutterAngle / 360.0 / settings.fps * speed : 0
         var n = 1
         if shutter > 0 && settings.blurSamples > 1 {
             let m = motion(view(at: t - shutter / 2, layout), view(at: t + shutter / 2, layout), layout)
@@ -326,7 +330,7 @@ public final class Renderer {
         if settings.clickRipple {
             let center = view(at: t, layout)
             var ripples: [SIMD4<Float>] = []
-            let life = 0.45
+            let life = 0.45 * speed // 0.45 s of output time
             for c in project.events.clicks where c.phase == "down" && t >= c.t && t - c.t < life {
                 let p = (t - c.t) / life
                 let ox = layout.contentX + (c.x - center.originX) / center.k

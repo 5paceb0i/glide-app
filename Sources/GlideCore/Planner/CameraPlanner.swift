@@ -63,14 +63,29 @@ public struct ZoomSegment: Codable, Equatable, Identifiable {
         s.bounds = bounds
         return s
     }
+
+    /// A copy with all its times multiplied by `k` (recording time ↔ timeline time).
+    public func timeScaled(by k: Double) -> ZoomSegment {
+        guard k != 1 else { return self }
+        var s = self
+        s.firstEvent *= k; s.lastEvent *= k; s.start *= k; s.end *= k
+        return s
+    }
 }
 
 public struct CameraPlan {
+    /// Zoom segments in effect, in recording time.
     public var segments: [ZoomSegment]
+    /// The tracks run on *timeline* time (recording time / `speed`), so springs, lead-in and hold
+    /// feel the same at any clip speed. Use `camera(at:)` / `cursor(at:)` with recording time.
     public var camera: CameraTrack
     public var cursor: CursorTrack
     /// The (pre-spring) target the camera chases; useful for debugging.
     public var target: CameraTrack
+    public var speed: Double = 1
+
+    public func camera(at recordingTime: Double) -> CameraState { camera.sample(at: recordingTime / speed) }
+    public func cursor(at recordingTime: Double) -> (x: Double, y: Double) { cursor.sample(at: recordingTime / speed) }
 }
 
 public enum CameraPlanner {

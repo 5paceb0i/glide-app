@@ -29,7 +29,11 @@ final class AppModel: ObservableObject {
     // Editing state (see EditingModel.swift)
     @Published var edits = ProjectEdits()
     @Published var autoZooms: [ZoomSegment] = []
-    @Published var selectedZoomID: String?
+    @Published var selectedZoomID: String? {
+        didSet { if selectedZoomID != nil { clipSelected = false } }
+    }
+    /// The clip (recording) is selected on the timeline: the inspector shows its speed.
+    @Published var clipSelected = false
     @Published var canUndo = false
     @Published var canRedo = false
     var history = EditHistory()

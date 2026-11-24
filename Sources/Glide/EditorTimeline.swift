@@ -2,7 +2,9 @@ import AppKit
 import GlideCore
 import SwiftUI
 
-/// Ruler (scrub) · clip track (trim handles, click markers) · zoom lane (zoom blocks) · playhead.
+/// Ruler (scrub) · clip track (trim handles, click markers, speed) · zoom lane (zoom blocks) · playhead.
+/// Positions are proportional to recording time; the ruler is labelled in output time
+/// (recording time / clip speed), so a sped-up clip reads shorter.
 struct EditorTimeline: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var preview: PreviewController
@@ -23,7 +25,7 @@ struct EditorTimeline: View {
             let time: (CGFloat) -> Double = { min(max(Double(($0 - side) / pps), 0), duration) }
 
             ZStack(alignment: .topLeading) {
-                ruler(duration: duration, pps: pps, x: x)
+                ruler(duration: duration, speed: model.speed, pps: pps, x: x)
                     .frame(height: rulerH)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
@@ -51,18 +53,21 @@ struct EditorTimeline: View {
 
     // MARK: Ruler
 
-    private func ruler(duration: Double, pps: CGFloat, x: @escaping (Double) -> CGFloat) -> some View {
-        let step: Double = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].first { CGFloat($0) * pps >= 60 } ?? 600
+    private func ruler(duration: Double, speed: Double, pps: CGFloat, x: @escaping (Double) -> CGFloat) -> some View {
+        // Ticks in output seconds; `x` takes recording seconds.
+        let outPPS = pps * CGFloat(speed)
+        let outDuration = duration / speed
+        let step: Double = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].first { CGFloat($0) * outPPS >= 60 } ?? 600
         return Canvas { ctx, size in
             var t = 0.0
-            while t <= duration + 1e-9 {
-                let px = x(t)
+            while t <= outDuration + 1e-9 {
+                let px = x(t * speed)
                 ctx.fill(Path(CGRect(x: px, y: size.height - 6, width: 1, height: 6)), with: .color(.secondary))
                 ctx.draw(Text(timecodeShort(t)).font(.system(size: 9)).foregroundColor(.secondary),
                          at: CGPoint(x: px + 2, y: 1), anchor: .topLeading)
                 let minor = step / 5
-                for k in 1..<5 where t + Double(k) * minor < duration {
-                    ctx.fill(Path(CGRect(x: x(t + Double(k) * minor), y: size.height - 3, width: 1, height: 3)),
+                for k in 1..<5 where t + Double(k) * minor < outDuration {
+                    ctx.fill(Path(CGRect(x: x((t + Double(k) * minor) * speed), y: size.height - 3, width: 1, height: 3)),
                              with: .color(.secondary.opacity(0.5)))
                 }
                 t += step
@@ -81,12 +86,28 @@ struct EditorTimeline: View {
                 .fill(Color.secondary.opacity(0.15))
                 .frame(width: x(duration) - x(0), height: clipH)
                 .offset(x: x(0))
-            // Kept range.
+            // Kept range = the clip. Click to select (inspector shows its speed); right-click for speed.
             RoundedRectangle(cornerRadius: 6)
-                .fill(Color.accentColor.opacity(0.25))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor.opacity(0.8), lineWidth: 1))
+                .fill(Color.accentColor.opacity(model.clipSelected ? 0.38 : 0.25))
+                .overlay(RoundedRectangle(cornerRadius: 6)
+                    .stroke(model.clipSelected ? Color.white : Color.accentColor.opacity(0.8), lineWidth: model.clipSelected ? 2 : 1))
+                .overlay(alignment: .trailing) {
+                    if model.speed != 1 {
+                        Label(speedLabel(model.speed), systemImage: "hare.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(Color.accentColor))
+                            .padding(.trailing, 14)
+                            .opacity(x(r.end) - x(r.start) > 90 ? 1 : 0)
+                    }
+                }
                 .frame(width: max(x(r.end) - x(r.start), 2), height: clipH)
-                .offset(x: x(r.start))
+                .contentShape(Rectangle())
+                .onTapGesture { model.selectClip() }
+                .contextMenu { SpeedMenu() }
+                .help("Click to select the clip and change its speed")
+                .offset(x: x(r.start)) // last, after the gestures (see TrimHandle)
             // Click markers.
             Canvas { ctx, _ in
                 for t in clicks {
@@ -112,7 +133,7 @@ struct EditorTimeline: View {
                 .frame(width: x(duration) - x(0), height: laneH)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { loc in model.addZoom(at: time(loc.x + x(0))) }
-                .onTapGesture { model.selectedZoomID = nil }
+                .onTapGesture { model.selectedZoomID = nil; model.clipSelected = false }
                 .offset(x: x(0)) // last, after the gestures (see TrimHandle)
             if model.displayedZooms.isEmpty {
                 Text("No zooms. Double-click to add one.")
@@ -241,6 +262,24 @@ private struct ZoomBlock: View {
                 model.endInteractive()
             }
     }
+}
+
+/// Speed picker used in the clip's context menu and the inspector.
+struct SpeedMenu: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Picker("Speed", selection: Binding(get: { model.speed }, set: { model.setSpeed($0) })) {
+            ForEach(ProjectEdits.speedPresets, id: \.self) { v in
+                Text(speedLabel(v)).tag(v)
+            }
+        }
+        .pickerStyle(.inline)
+    }
+}
+
+func speedLabel(_ v: Double) -> String {
+    v == v.rounded() ? String(format: "%.0f×", v) : String(format: "%g×", (v * 100).rounded() / 100)
 }
 
 func timecodeShort(_ t: Double) -> String {

@@ -8,11 +8,31 @@ public struct ProjectEdits: Codable, Equatable {
     public var trimEnd: Double? = nil
     /// `nil` = automatic zooms from activity. Non-nil = exactly these zooms (the user edited them).
     public var zooms: [ZoomSegment]? = nil
+    /// Playback speed of the clip (`nil` = 1×). Zoom times stay in recording time, so zooms stay
+    /// attached to the content they frame; the camera is planned on the sped-up timeline.
+    public var speed: Double? = nil
 
-    public init(trimStart: Double = 0, trimEnd: Double? = nil, zooms: [ZoomSegment]? = nil) {
+    public init(trimStart: Double = 0, trimEnd: Double? = nil, zooms: [ZoomSegment]? = nil, speed: Double? = nil) {
         self.trimStart = trimStart
         self.trimEnd = trimEnd
         self.zooms = zooms
+        self.speed = speed
+    }
+
+    /// The speeds offered in the UI.
+    public static let speedPresets: [Double] = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2, 2.5, 3]
+    public static let speedRange: ClosedRange<Double> = 0.25...4
+
+    /// Effective playback speed, clamped to `speedRange`.
+    public var playbackSpeed: Double {
+        guard let s = speed, s.isFinite else { return 1 }
+        return min(max(s, Self.speedRange.lowerBound), Self.speedRange.upperBound)
+    }
+
+    /// Length of the exported video in seconds (trimmed range played at `playbackSpeed`).
+    public func outputDuration(duration: Double, fps: Double = 60) -> Double {
+        let r = range(duration: duration, fps: fps)
+        return (r.end - r.start) / playbackSpeed
     }
 
     public var isEmpty: Bool { self == ProjectEdits() }
@@ -49,18 +69,29 @@ extension GlideProject {
     }
 
     /// The zoom segments currently in effect: the user's, or the automatic ones.
+    /// The zoom segments currently in effect (recording time): the user's, or the automatic ones.
+    /// Automatic zooms are found on the sped-up timeline, so lead-in, hold and merge gaps are in
+    /// output seconds and the zooms adapt to the clip speed.
     public func effectiveZooms(settings: RenderSettings) -> [ZoomSegment] {
         if let z = edits.zooms { return z }
         guard settings.autoZoom else { return [] }
+        let speed = edits.playbackSpeed
         let W = Double(manifest.videoWidth), H = Double(manifest.videoHeight)
-        let events = self.events.onScreen(width: W, height: H)
+        let events = self.events.onScreen(width: W, height: H).timeScaled(by: 1 / speed)
         let segs = CameraPlanner.segments(points: CameraPlanner.activityPoints(events: events, screenWidth: W, screenHeight: H),
                                           screenWidth: W, screenHeight: H, settings: settings)
-        return EditOperations.normalized(segs, settings: settings, duration: manifest.duration)
+        return EditOperations.normalized(segs.map { $0.timeScaled(by: speed) }, settings: settings, duration: manifest.duration)
     }
 
+    /// The camera plan. Its tracks run on timeline time (recording time / speed); see `CameraPlan`.
     public func plan(settings: RenderSettings) -> CameraPlan {
-        CameraPlanner.plan(events: events, screenWidth: Double(manifest.videoWidth), screenHeight: Double(manifest.videoHeight),
-                           duration: manifest.duration, settings: settings, manualSegments: edits.zooms)
+        let speed = edits.playbackSpeed
+        var p = CameraPlanner.plan(events: events.timeScaled(by: 1 / speed),
+                                   screenWidth: Double(manifest.videoWidth), screenHeight: Double(manifest.videoHeight),
+                                   duration: manifest.duration / speed, settings: settings,
+                                   manualSegments: edits.zooms?.map { $0.timeScaled(by: 1 / speed) })
+        p.segments = p.segments.map { $0.timeScaled(by: speed) }
+        p.speed = speed
+        return p
     }
 }

@@ -12,6 +12,7 @@ options:
   --no-blur             disable motion blur
   --set key=value       override any RenderSettings key (repeatable), e.g. --set maxZoom=2.5
   --trim START,END      override the trim range (recording seconds)
+  --speed X             clip playback speed (e.g. 1.5, 2, 3)
   --plan                print the zoom segments in effect and exit
 """
 
@@ -65,6 +66,11 @@ do {
         project.edits.trimStart = p[0]; project.edits.trimEnd = p[1]
     }
 
+    if let sp = value("--speed") {
+        guard let v = Double(sp), v > 0 else { fail("bad --speed \(sp)") }
+        project.edits.speed = v
+    }
+
     if args.contains("--plan") {
         print(project.edits.zooms == nil ? "automatic zooms:" : "edited zooms:")
         for s in project.plan(settings: settings).segments {
@@ -104,11 +110,11 @@ do {
         var next = 0
         // Render every frame up to each still so the sequential source decode stays in step.
         for t in times {
-            let target = Int(((t - renderer.outputRange.start) * settings.fps).rounded())
+            let target = Int(((t - renderer.outputRange.start) / renderer.speed * settings.fps).rounded())
             guard target >= 0, target < renderer.frameCount else { print("skip t=\(t): outside the trimmed range"); continue }
             var stats = FrameStats(samples: 0)
             while next <= target { stats = try renderer.renderFrame(index: next, into: pb); next += 1 }
-            let cam = renderer.plan.camera.sample(at: t)
+            let cam = renderer.plan.camera(at: t)
             let url = outDir.appendingPathComponent(String(format: "still_%06.3f.png", t))
             guard let img = PixelBufferImage.cgImage(from: pb) else { fail("readback failed") }
             try PixelBufferImage.writePNG(img, to: url)

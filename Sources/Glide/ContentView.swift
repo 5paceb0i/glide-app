@@ -157,7 +157,7 @@ struct TransportBar: View {
             .keyboardShortcut(.space, modifiers: [])
             .disabled(!preview.isLoaded)
 
-            Text(timecode(preview.currentTime - preview.range.start))
+            Text(timecode(preview.outputTime))
                 .monospacedDigit()
                 .frame(width: 70, alignment: .trailing)
 
@@ -165,7 +165,7 @@ struct TransportBar: View {
                    in: preview.range.start...max(preview.range.end, preview.range.start + 0.01))
                 .disabled(!preview.isLoaded)
 
-            Text(timecode(preview.range.end - preview.range.start))
+            Text(timecode(preview.outputDuration))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .frame(width: 70, alignment: .leading)

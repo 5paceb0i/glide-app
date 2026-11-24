@@ -7,6 +7,7 @@ struct SettingsPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
+                ClipInspector()
                 ZoomInspector()
                 Section("Auto zoom") {
                     Toggle("Auto zoom", isOn: $model.settings.autoZoom)

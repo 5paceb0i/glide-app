@@ -22,6 +22,11 @@ final class PreviewController: NSObject, ObservableObject {
 
     var duration: Double { renderer?.project.manifest.duration ?? 0 }
     var range: (start: Double, end: Double) { renderer?.outputRange ?? (0, 0) }
+    /// Clip playback speed: the player runs at this rate.
+    var speed: Double { renderer?.speed ?? 1 }
+    /// Output (exported video) time of `currentTime`, and the output length.
+    var outputTime: Double { (currentTime - range.start) / speed }
+    var outputDuration: Double { (range.end - range.start) / speed }
 
     func load(project: GlideProject, settings: RenderSettings) {
         pause()
@@ -59,6 +64,7 @@ final class PreviewController: NSObject, ObservableObject {
         guard let renderer else { return }
         renderer.update(settings: settings, edits: edits)
         revision += 1
+        if isPlaying, let source, source.player.rate != Float(speed) { source.player.rate = Float(speed) }
         // Keep the playhead inside the (possibly new) trim range.
         let r = renderer.outputRange
         if currentTime < r.start || currentTime > r.end { seek(to: min(max(currentTime, r.start), r.end)) }
@@ -75,7 +81,7 @@ final class PreviewController: NSObject, ObservableObject {
         let start = currentTime >= r.end - 1.0 / 60 ? r.start : currentTime
         source.seek(to: start) { [weak self] in
             guard let self, self.source === source else { return }
-            source.player.play()
+            source.player.playImmediately(atRate: Float(self.speed))
         }
         currentTime = start
         isPlaying = true
@@ -100,7 +106,7 @@ final class PreviewController: NSObject, ObservableObject {
     }
 
     func step(frames: Int) {
-        seek(to: currentTime + Double(frames) / 60.0)
+        seek(to: currentTime + Double(frames) * speed / 60.0)
     }
 
     // MARK: Drawing
