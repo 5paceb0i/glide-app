@@ -2,7 +2,7 @@ import GlideCore
 import SwiftUI
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case background, cursor, zoom
+    case background, cursor, zoom, camera, audio
     var id: String { rawValue }
 
     var title: String {
@@ -10,6 +10,8 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .background: return "Background"
         case .cursor: return "Cursor"
         case .zoom: return "Zoom"
+        case .camera: return "Camera"
+        case .audio: return "Audio"
         }
     }
 
@@ -18,11 +20,13 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .background: return "photo.on.rectangle"
         case .cursor: return "cursorarrow"
         case .zoom: return "plus.magnifyingglass"
+        case .camera: return "video"
+        case .audio: return "speaker.wave.2"
         }
     }
 }
 
-/// The right-hand panel: Background / Cursor / Zoom tabs. Selecting the clip or a zoom on the
+/// The right-hand panel: Background / Cursor / Zoom / Camera / Audio tabs. Selecting the clip or a zoom on the
 /// timeline replaces the tabs with that item's settings; the back arrow deselects it and returns to
 /// the last tab.
 struct SettingsPanel: View {
@@ -41,7 +45,6 @@ struct SettingsPanel: View {
                 Divider()
                 Form {
                     ClipInspector()
-                    AudioInspector()
                 }
                 .formStyle(.grouped)
             } else {
@@ -52,16 +55,20 @@ struct SettingsPanel: View {
                     case .background: BackgroundTab()
                     case .cursor: CursorTab()
                     case .zoom: ZoomTab()
+                    case .camera: CameraTab()
+                    case .audio: AudioTab()
                     }
                 }
                 .formStyle(.grouped)
-                Divider()
-                HStack {
-                    Spacer()
-                    Button("Reset \(tab.title) Settings") { reset(tab) }
-                        .help("Restore the default \(tab.title.lowercased()) settings")
+                if tab != .audio {
+                    Divider()
+                    HStack {
+                        Spacer()
+                        Button("Reset \(tab.title) Settings") { reset(tab) }
+                            .help("Restore the default \(tab.title.lowercased()) settings")
+                    }
+                    .padding(10)
                 }
-                .padding(10)
             }
         }
     }
@@ -73,6 +80,7 @@ struct SettingsPanel: View {
         case .background:
             s.background = d.background; s.backgroundImagePath = d.backgroundImagePath
             s.inset = d.inset; s.cornerRadius = d.cornerRadius; s.shadowOpacity = d.shadowOpacity; s.shadowRadius = d.shadowRadius
+        case .camera:
             s.showWebcam = d.showWebcam; s.webcamPosition = d.webcamPosition; s.webcamShape = d.webcamShape
             s.webcamSize = d.webcamSize; s.webcamMargin = d.webcamMargin; s.webcamMirror = d.webcamMirror
             s.webcamShrinkOnZoom = d.webcamShrinkOnZoom
@@ -82,6 +90,8 @@ struct SettingsPanel: View {
         case .zoom:
             s.autoZoom = d.autoZoom; s.maxZoom = d.maxZoom; s.zoomOmega = d.zoomOmega; s.panOmega = d.panOmega
             s.motionBlur = d.motionBlur; s.blurSamples = d.blurSamples; s.shutterAngle = d.shutterAngle
+        case .audio:
+            break
         }
         model.settings = s
     }
@@ -91,12 +101,12 @@ private struct TabBar: View {
     @Binding var selection: InspectorTab
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(InspectorTab.allCases) { t in
                 Button { selection = t } label: {
                     VStack(spacing: 3) {
                         Image(systemName: t.icon).font(.system(size: 15))
-                        Text(t.title).font(.caption)
+                        Text(t.title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -151,7 +161,19 @@ private struct BackgroundTab: View {
             SettingSlider(title: "Corner radius", value: $model.settings.cornerRadius, range: 0...40, format: "%.0f px")
             SettingSlider(title: "Shadow", value: $model.settings.shadowOpacity, range: 0...1, format: "%.2f")
         }
-        if model.project?.manifest.webcam != nil {
+    }
+}
+
+private struct CameraTab: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if model.project?.manifest.webcam == nil {
+            Section {
+                Text("This recording has no camera. Turn on the camera in the recording bar before recording.")
+                    .foregroundStyle(.secondary)
+            }
+        } else {
             Section("Webcam") {
                 Toggle("Show webcam", isOn: $model.settings.showWebcam)
                 Group {
@@ -172,6 +194,21 @@ private struct BackgroundTab: View {
                 }
                 .disabled(!model.settings.showWebcam)
             }
+        }
+    }
+}
+
+private struct AudioTab: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if model.audioTracks.isEmpty {
+            Section {
+                Text("This recording has no audio. Turn on system audio or the microphone in the recording bar before recording.")
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            AudioInspector()
         }
     }
 }
