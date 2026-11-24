@@ -366,17 +366,18 @@ struct ExportSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 SheetLabel("Frame rate")
                 HStack(spacing: 8) {
-                    OptionTile(title: "30 fps", detail: "Smaller files", selected: model.settings.fps == 30) { model.settings.fps = 30 }
-                    OptionTile(title: "60 fps", detail: "Smoothest", selected: model.settings.fps == 60) { model.settings.fps = 60 }
+                    OptionTile(title: "30 fps", detail: "Smaller files", width: 120, selected: model.settings.fps == 30) { model.settings.fps = 30 }
+                    OptionTile(title: "60 fps", detail: "Smoothest", width: 120, selected: model.settings.fps == 60) { model.settings.fps = 60 }
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
                 SheetLabel("Format")
                 HStack(spacing: 8) {
-                    OptionTile(title: "H.264", detail: "Most compatible", selected: model.settings.codec == "h264") { model.settings.codec = "h264" }
-                    OptionTile(title: "HEVC", detail: "Smaller files", selected: model.settings.codec == "hevc") { model.settings.codec = "hevc" }
+                    OptionTile(title: "H.264", detail: "Most compatible", width: 120, selected: model.settings.codec == "h264") { model.settings.codec = "h264" }
+                    OptionTile(title: "HEVC", detail: "Smaller files", width: 120, selected: model.settings.codec == "hevc") { model.settings.codec = "hevc" }
                 }
             }
+            .padding(.bottom, 8)
 
             VStack(spacing: 12) {
                 Rectangle().fill(Theme.border).frame(height: 1)
@@ -395,7 +396,7 @@ struct ExportSheet: View {
                         dismiss()
                         // Let the sheet close before the save panel opens.
                         DispatchQueue.main.async { model.chooseExportFile() }
-                    } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+                    } label: { Label("Export", systemImage: "square.and.arrow.up") }
                         .buttonStyle(GlideButtonStyle(kind: .primary, size: .large))
                         .keyboardShortcut(.defaultAction)
                 }
@@ -425,6 +426,8 @@ private struct SheetLabel: View {
 private struct OptionTile: View {
     let title: String
     let detail: String?
+    /// Fixed width; nil fills the available width.
+    var width: CGFloat? = nil
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
@@ -439,7 +442,8 @@ private struct OptionTile: View {
                     Text(detail).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Theme.textMuted)
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: width == nil ? .infinity : nil)
+            .frame(width: width)
             .padding(.vertical, 9)
             .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Theme.accentSoft : hovering ? Theme.hover : Theme.raised))
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? Theme.accent : Theme.border, lineWidth: selected ? 1.5 : 1))
