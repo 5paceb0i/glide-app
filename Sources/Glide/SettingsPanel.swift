@@ -12,6 +12,7 @@ struct SettingsPanel: View {
                 AudioInspector()
                 Section("Auto zoom") {
                     Toggle("Auto zoom", isOn: $model.settings.autoZoom)
+                        .help("Zoom in automatically on clicks and typing, for every recording")
                     slider("Max zoom", $model.settings.maxZoom, 1.0...3.5, "%.2f×")
                     slider("Zoom spring ω", $model.settings.zoomOmega, 2...20, "%.1f")
                     slider("Pan spring ω", $model.settings.panOmega, 2...20, "%.1f")

@@ -41,7 +41,8 @@ struct ZoomInspector: View {
         } else {
             Section("Zooms") {
                 HStack {
-                    Text(model.zoomsAreEdited ? "Edited (\(model.displayedZooms.count))" : "Automatic (\(model.displayedZooms.count))")
+                    Text(model.zoomsAreEdited ? "Edited (\(model.displayedZooms.count))"
+                         : model.settings.autoZoom ? "Automatic (\(model.displayedZooms.count))" : "Auto zoom is off")
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Add at Playhead") { model.addZoom(at: model.preview.currentTime) }

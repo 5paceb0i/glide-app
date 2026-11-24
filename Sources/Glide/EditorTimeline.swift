@@ -191,10 +191,22 @@ struct EditorTimeline: View {
                 .onTapGesture { model.selectedZoomID = nil; model.clipSelected = false }
                 .offset(x: x(0)) // last, after the gestures (see TrimHandle)
             if model.displayedZooms.isEmpty {
-                Text("No zooms. Double-click to add one.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .offset(x: x(0) + 8, y: laneH / 2 - 7)
-                    .allowsHitTesting(false)
+                if !model.settings.autoZoom && !model.zoomsAreEdited {
+                    // Auto zoom is a global setting: say so, or every new recording looks broken.
+                    HStack(spacing: 8) {
+                        Text("Auto zoom is off.").font(.caption).foregroundStyle(.secondary)
+                        Button("Turn On") { model.settings.autoZoom = true }
+                            .controlSize(.small)
+                        Text("Or double-click to add a zoom.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(height: laneH)
+                    .offset(x: x(0) + 8)
+                } else {
+                    Text("No zooms. Double-click to add one.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .offset(x: x(0) + 8, y: laneH / 2 - 7)
+                        .allowsHitTesting(false)
+                }
             }
             ForEach(model.displayedZooms) { seg in
                 ZoomBlock(segment: seg, selected: seg.id == model.selectedZoomID, edited: model.zoomsAreEdited,
