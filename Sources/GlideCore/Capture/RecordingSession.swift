@@ -36,6 +36,9 @@ public final class RecordingSession {
     private var mic: MicRecorder?
     private var webcam: WebcamRecorder?
     private var windowTracker: WindowFrameTracker?
+    /// Window recordings: the display the window is captured from, and the current crop.
+    private var captureDisplayFrame = CGRect.zero
+    private var sourceRect: CGRect?
     private var sourceInfo = CaptureSourceInfo(kind: "display")
 
     public init(projectURL: URL, options: RecordingOptions = RecordingOptions()) {
@@ -56,21 +59,28 @@ public final class RecordingSession {
         }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let ownApps = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
-        let filter: SCContentFilter
+        var filter: SCContentFilter
         var window: SCWindow?
         if case .window(let id) = options.target {
             guard let w = content.windows.first(where: { $0.windowID == id }) else {
                 throw GlideError.message("The window you chose is no longer open. Pick it again.")
             }
             window = w
-            filter = SCContentFilter(desktopIndependentWindow: w)
-            // Window corners are rounded (~10 pt on macOS 14–15) and transparent in the capture.
+            let center = CGPoint(x: w.frame.midX, y: w.frame.midY)
+            guard let display = content.displays.first(where: { CGDisplayBounds($0.displayID).contains(center) })
+                ?? content.displays.first(where: { CGDisplayBounds($0.displayID).intersects(w.frame) })
+                ?? content.displays.first else {
+                throw GlideError.message("No display available to record.")
+            }
+            displayID = display.displayID
+            filter = SCContentFilter(display: display, including: [w])
             let s = Double(filter.pointPixelScale)
             scale = s
-            pixelSize = (Self.even(Double(filter.contentRect.width) * s), Self.even(Double(filter.contentRect.height) * s))
+            pixelSize = (Self.even(Double(w.frame.width) * s), Self.even(Double(w.frame.height) * s))
             displayFrame = w.frame
-            let center = CGPoint(x: w.frame.midX, y: w.frame.midY)
-            displayID = content.displays.first(where: { CGDisplayBounds($0.displayID).contains(center) })?.displayID ?? CGMainDisplayID()
+            captureDisplayFrame = CGDisplayBounds(display.displayID)
+            sourceRect = windowSourceRect(w.frame)
+            // Window corners are rounded (~10 pt on macOS 14–15) and transparent in the capture.
             sourceInfo = CaptureSourceInfo(kind: "window", name: w.title, appName: w.owningApplication?.applicationName,
                                            bundleID: w.owningApplication?.bundleIdentifier, cornerRadius: 11 * s)
         } else {
@@ -123,6 +133,10 @@ public final class RecordingSession {
         try events.start()
         if let window {
             let t = WindowFrameTracker(windowID: window.windowID)
+            t.onChange = { [weak self] frame in
+                guard let self else { return }
+                self.screen.updateSourceRect(self.windowSourceRect(frame))
+            }
             t.start(initial: window.frame)
             windowTracker = t
         }
@@ -130,7 +144,7 @@ public final class RecordingSession {
         cursors = tracker
         await MainActor.run { tracker.start() }
         do {
-            try await screen.start(filter: filter, isWindow: window != nil, width: pixelSize.w, height: pixelSize.h,
+            try await screen.start(filter: filter, sourceRect: sourceRect, width: pixelSize.w, height: pixelSize.h,
                                    url: projectURL.appendingPathComponent("screen.mov"), systemAudio: systemAudio)
         } catch {
             events.stop()
@@ -141,6 +155,13 @@ public final class RecordingSession {
             throw error
         }
         isRecording = true
+    }
+
+    /// The crop (display-local points) that shows `frame` (global points) in the fixed-size video:
+    /// fit, centered (the same mapping as `MovingWindowMapper`).
+    private func windowSourceRect(_ frame: CGRect) -> CGRect {
+        let m = MovingWindowMapper.mapper(windowFrame: frame, videoWidth: Double(pixelSize.w), videoHeight: Double(pixelSize.h))
+        return m.displayFrame.offsetBy(dx: -captureDisplayFrame.minX, dy: -captureDisplayFrame.minY)
     }
 
     /// HEVC wants even dimensions.

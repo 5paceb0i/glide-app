@@ -55,14 +55,16 @@ final class AppModel: ObservableObject {
         didSet { if let d = try? JSONEncoder().encode(recordingOptions) { UserDefaults.standard.set(d, forKey: Self.sourcesKey) } }
     }
 
-    /// Displays and windows offered in the recording bar.
-    @Published var captureChoices = CaptureChoices()
+    /// Recording bar mode: pick a display or a window (remembered).
+    @Published var captureMode: CaptureMode = CaptureMode(rawValue: UserDefaults.standard.string(forKey: "captureMode") ?? "") ?? .display
+    /// What the current recording captures (shown on the bar while recording).
+    @Published var recordingLabel = ""
+    @Published var recordingIsWindow = false
     let recordingBar = RecordingBarController()
     /// The editor window (once SwiftUI created it) and a way to reopen it after it was closed.
     weak var mainWindow: NSWindow?
     var openMainWindowAction: (() -> Void)?
     private var launched = false
-    private var appIcons: [pid_t: NSImage] = [:]
 
     private var session: RecordingSession?
     var renderTask: Task<Void, Never>?
@@ -126,6 +128,13 @@ final class AppModel: ObservableObject {
         if isRecording { await stopRecording() } else if !isBusy { await startRecording() }
     }
 
+    /// Records `target` (from the bar's overlays). Without a target (⌘R), the last one is used.
+    func startRecording(target: CaptureTarget, label: String) async {
+        recordingOptions.target = target
+        recordingLabel = label
+        await startRecording()
+    }
+
     func startRecording() async {
         refreshPermissions()
         guard permissionsGranted else {
@@ -137,13 +146,21 @@ final class AppModel: ObservableObject {
         renderTask?.cancel()
         preview.pause()
         phase = .starting
+        recordingBar.updateOverlays(model: self)
         hideWindows()
         // Give the window server a moment to actually remove our windows.
         try? await Task.sleep(nanoseconds: 250_000_000)
         // A recorded window should be in front, ready to use.
-        if case .window(let id) = recordingOptions.target,
-           let w = captureChoices.windows.first(where: { $0.id == id }) {
-            NSRunningApplication(processIdentifier: w.pid)?.activate()
+        recordingIsWindow = false
+        if case .window(let id) = recordingOptions.target {
+            recordingIsWindow = true
+            if let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+               let pid = info[kCGWindowOwnerPID as String] as? pid_t {
+                NSRunningApplication(processIdentifier: pid)?.activate()
+                if recordingLabel.isEmpty { recordingLabel = info[kCGWindowOwnerName as String] as? String ?? "Window" }
+            }
+        } else if recordingLabel.isEmpty {
+            recordingLabel = "Display"
         }
         // Devices that lost permission (or were unplugged) are skipped rather than failing the recording.
         var options = recordingOptions
@@ -159,8 +176,9 @@ final class AppModel: ObservableObject {
             if !recordingBar.isVisible { recordingBar.show(model: self, activate: false) }
         } catch {
             phase = .failed("Could not start recording: \(Self.describe(error))")
+            recordingLabel = ""
             restoreWindows()
-            if !recordingBar.isVisible { showMainWindow() }
+            if recordingBar.isVisible { recordingBar.updateOverlays(model: self) } else { showMainWindow() }
         }
     }
 
@@ -172,6 +190,7 @@ final class AppModel: ObservableObject {
             let project = try await session.stop()
             self.session = nil
             recordingStartedAt = nil
+            recordingLabel = ""
             restoreWindows()
             phase = .idle
             recordingBar.hide()
@@ -301,56 +320,10 @@ final class AppModel: ObservableObject {
         if !mainWindowVisible { showMainWindow() }
     }
 
-    func refreshCaptureChoices() async {
-        guard let c = try? await CaptureChoices.load() else { return }
-        if c != captureChoices { captureChoices = c }
-        // A chosen window that has closed falls back to the display under the pointer.
-        if case .window(let id) = recordingOptions.target, !c.windows.contains(where: { $0.id == id }), !isBusy {
-            recordingOptions.target = nil
-        }
-        if case .display(let id) = recordingOptions.target, !c.displays.contains(where: { $0.id == id }) {
-            recordingOptions.target = nil
-        }
-    }
-
-    /// The target the next recording will use (nil target = display under the pointer).
-    var effectiveTarget: CaptureTarget {
-        recordingOptions.target ?? .display(CaptureChoices.displayUnderMouse())
-    }
-
-    var targetIsWindow: Bool {
-        if case .window = effectiveTarget { return true }
-        return false
-    }
-
-    var targetName: String {
-        switch effectiveTarget {
-        case .display(let id):
-            return captureChoices.displays.first { $0.id == id }?.name ?? "Display"
-        case .window(let id):
-            guard let w = captureChoices.windows.first(where: { $0.id == id }) else { return "Window" }
-            let t = w.title.trimmingCharacters(in: .whitespaces)
-            return t.isEmpty ? w.appName : "\(w.appName) — \(t)"
-        }
-    }
-
-    func chooseTarget(_ t: CaptureTarget) {
-        recordingOptions.target = t
-        switch t {
-        case .display(let id):
-            if let d = captureChoices.displays.first(where: { $0.id == id }) { recordingBar.flash(d.frame) }
-        case .window(let id):
-            if let w = captureChoices.windows.first(where: { $0.id == id }) { recordingBar.flash(w.frame) }
-        }
-    }
-
-    func appIcon(pid: pid_t) -> NSImage {
-        if let i = appIcons[pid] { return i }
-        let icon = (NSRunningApplication(processIdentifier: pid)?.icon ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil))
-        let img = (icon?.copy() as? NSImage) ?? NSImage()
-        img.size = NSSize(width: 16, height: 16)
-        appIcons[pid] = img
-        return img
+    func setCaptureMode(_ mode: CaptureMode) {
+        captureMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: "captureMode")
+        recordingBar.updateOverlays(model: self)
     }
 
     static func describe(_ error: Error) -> String {

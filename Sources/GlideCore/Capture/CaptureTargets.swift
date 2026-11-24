@@ -87,7 +87,7 @@ public struct CaptureChoices: Equatable {
         return CaptureChoices(displays: displays, windows: windows)
     }
 
-    @MainActor static func displayNames() -> [UInt32: String] {
+    @MainActor public static func displayNames() -> [UInt32: String] {
         var out: [UInt32: String] = [:]
         for s in NSScreen.screens {
             if let n = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
@@ -107,14 +107,17 @@ public struct CaptureChoices: Equatable {
     }
 }
 
-/// Polls a window's frame (~30 Hz) while it is recorded, so input events can be mapped into the
-/// window's pixels even when it is moved or resized.
+/// Polls a window's frame (~30 Hz) while it is recorded, so the capture crop follows it and input
+/// events can be mapped into the window's pixels even when it is moved or resized.
 final class WindowFrameTracker {
     private let windowID: CGWindowID
     private let queue = DispatchQueue(label: "glide.capture.window-frame", qos: .userInitiated)
     private var timer: DispatchSourceTimer?
     private let lock = NSLock()
     private var frames: [(host: Double, rect: CGRect)] = []
+
+    /// Called on the tracker's queue when the frame changes.
+    var onChange: ((CGRect) -> Void)?
 
     init(windowID: CGWindowID) { self.windowID = windowID }
 
@@ -136,8 +139,11 @@ final class WindowFrameTracker {
     private func poll() {
         guard let r = Self.frame(of: windowID) else { return }
         let host = EventRecorder.now()
-        lock.lock(); defer { lock.unlock() }
-        if frames.last?.rect != r { frames.append((host, r)) }
+        lock.lock()
+        let changed = frames.last?.rect != r
+        if changed { frames.append((host, r)) }
+        lock.unlock()
+        if changed { onChange?(r) }
     }
 
     func stop() -> [(host: Double, rect: CGRect)] {
@@ -150,8 +156,8 @@ final class WindowFrameTracker {
 }
 
 /// Maps global points to source pixels for a window recording, following the window's frame over
-/// time. ScreenCaptureKit scales a resized window to fit the (fixed) video size, keeping its aspect
-/// ratio, centered.
+/// time. The capture crop is set from the same mapping, so a resized window is fit into the (fixed)
+/// video size, aspect kept, centered.
 struct MovingWindowMapper {
     var frames: [(host: Double, rect: CGRect)]
     var videoWidth: Double

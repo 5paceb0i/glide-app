@@ -1,10 +1,17 @@
 import AppKit
+import Combine
 import GlideCore
 import SwiftUI
 
-/// The floating bar at the bottom of the screen for starting a recording: what to record (a display
-/// or a window), system audio / mic / camera, and Record. While recording it turns into a Stop button
-/// with the elapsed time. It belongs to Glide, so it is never in the recording.
+/// Display or window: how the next recording's source is picked.
+enum CaptureMode: String {
+    case display, window
+}
+
+/// The floating bar at the bottom of the screen: Display/Window mode, system audio / mic / camera,
+/// close. Recording starts from the overlays the mode shows (every display, or the window under the
+/// pointer). While recording the bar turns into a Stop button with the elapsed time. It belongs to
+/// Glide, so it is never in the recording.
 struct RecordingBar: View {
     @EnvironmentObject var model: AppModel
 
@@ -41,21 +48,23 @@ struct RecordingBar: View {
     }
 
     @ViewBuilder private var setupControls: some View {
-        SourcePicker()
+        Picker("Record", selection: Binding(get: { model.captureMode }, set: { model.setCaptureMode($0) })) {
+            Label("Display", systemImage: "display").tag(CaptureMode.display)
+            Label("Window", systemImage: "macwindow").tag(CaptureMode.window)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.large)
+        .fixedSize()
+        .help("Record a whole display, or one window")
+        Text(model.captureMode == .display ? "Click Start Recording on a display" : "Hover a window, then click Start Recording")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize()
         Divider().frame(height: 22)
         RecordingSources()
             .controlSize(.large)
         Divider().frame(height: 22)
-        Button {
-            Task { await model.startRecording() }
-        } label: {
-            Label("Record", systemImage: "record.circle").frame(minWidth: 70)
-        }
-        .controlSize(.large)
-        .buttonStyle(.borderedProminent)
-        .tint(.red)
-        .keyboardShortcut(.defaultAction)
-        .help("Start recording (Return)")
         Button { model.hideRecordingBar() } label: {
             Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
         }
@@ -83,72 +92,40 @@ struct RecordingBar: View {
                     .frame(minWidth: 44, alignment: .leading)
             }
         }
-        Label(model.targetName, systemImage: model.targetIsWindow ? "macwindow" : "display")
+        Label(model.recordingLabel, systemImage: model.recordingIsWindow ? "macwindow" : "display")
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .frame(maxWidth: 220, alignment: .leading)
     }
 }
 
-/// Dropdown of the displays and windows that can be recorded.
-private struct SourcePicker: View {
-    @EnvironmentObject var model: AppModel
+// MARK: - Bar panel
 
-    var body: some View {
-        let selection = Binding<CaptureTarget>(get: { model.effectiveTarget }, set: { model.chooseTarget($0) })
-        Menu {
-            Picker("Displays", selection: selection) {
-                ForEach(model.captureChoices.displays) { d in
-                    Label("\(d.name)  (\(Int(d.frame.width))×\(Int(d.frame.height)))", systemImage: "display")
-                        .tag(CaptureTarget.display(d.id))
-                }
-            }
-            .pickerStyle(.inline)
-            if model.captureChoices.windows.isEmpty {
-                Text("No windows to record")
-            } else {
-                Picker("Windows", selection: selection) {
-                    ForEach(model.captureChoices.windows) { w in
-                        Label { Text(Self.title(w)) } icon: { Image(nsImage: model.appIcon(pid: w.pid)) }
-                            .tag(CaptureTarget.window(w.id))
-                    }
-                }
-                .pickerStyle(.inline)
-            }
-        } label: {
-            Label(model.targetName, systemImage: model.targetIsWindow ? "macwindow" : "display")
-                .lineLimit(1)
-                .frame(maxWidth: 220, alignment: .leading)
-        }
-        .menuStyle(.button)
-        .controlSize(.large)
-        .fixedSize()
-        .help("Choose a display or window to record")
-        .disabled(model.isBusy)
-    }
-
-    static func title(_ w: CaptureChoices.Window) -> String {
-        let t = w.title.trimmingCharacters(in: .whitespaces)
-        let s = t.isEmpty ? w.appName : "\(w.appName) — \(t)"
-        return s.count > 70 ? String(s.prefix(69)) + "…" : s
-    }
-}
-
-// MARK: - Panel
-
-/// Borderless floating panel that can take key focus (for Return / Esc).
+/// Borderless floating panel that can take key focus (for Esc).
 private final class BarPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
 
-/// Shows/hides the recording bar and keeps it centered horizontally as its content changes size.
+/// Window levels: target overlays above normal windows, the bar above the overlays.
+private extension NSWindow.Level {
+    static let glideOverlay = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+    static let glideBar = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 2)
+}
+
+/// Global top-left points (CG) → Cocoa screen coordinates (bottom-left of the primary screen).
+private func cocoaRect(_ r: CGRect) -> NSRect {
+    let h = NSScreen.screens.first?.frame.height ?? 0
+    return NSRect(x: r.minX, y: h - r.maxY, width: r.width, height: r.height)
+}
+
+/// Shows/hides the recording bar (kept centered horizontally as its content changes size) and the
+/// target overlays of the current mode.
 @MainActor
 final class RecordingBarController {
     private var panel: BarPanel?
     private var anchorMidX: CGFloat?
-    private var refreshTask: Task<Void, Never>?
-    private let highlight = TargetHighlight()
+    private let overlays = TargetOverlays()
 
     var isVisible: Bool { panel?.isVisible ?? false }
 
@@ -165,24 +142,21 @@ final class RecordingBarController {
         } else {
             panel.orderFrontRegardless()
         }
-        refreshTask?.cancel()
-        refreshTask = Task { [weak model] in
-            // Keep the window list current while the bar is open.
-            while !Task.isCancelled {
-                await model?.refreshCaptureChoices()
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-            }
-        }
+        updateOverlays(model: model)
     }
 
     func hide() {
-        refreshTask?.cancel()
-        refreshTask = nil
+        overlays.hideAll()
         panel?.orderOut(nil)
     }
 
-    /// Briefly outlines a display or window (global points, top-left origin) to show what was chosen.
-    func flash(_ rect: CGRect) { highlight.flash(rect) }
+    /// Overlays are shown only while the bar is up and nothing is being recorded.
+    func updateOverlays(model: AppModel) {
+        guard isVisible, !model.isBusy else { overlays.hideAll(); return }
+        overlays.show(mode: model.captureMode) { [weak model] target, label in
+            Task { await model?.startRecording(target: target, label: label) }
+        }
+    }
 
     private func makePanel(model: AppModel) -> BarPanel {
         let host = NSHostingController(rootView: RecordingBar().environmentObject(model))
@@ -193,7 +167,7 @@ final class RecordingBarController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false // the SwiftUI content draws its own rounded material
-        panel.level = .floating
+        panel.level = .glideBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = false
@@ -222,45 +196,212 @@ final class RecordingBarController {
     }
 }
 
-/// A short-lived outline drawn over the chosen display or window.
-@MainActor
-private final class TargetHighlight {
-    private var window: NSWindow?
-    private var hideWork: DispatchWorkItem?
+// MARK: - Target overlays
 
-    func flash(_ globalRect: CGRect) {
-        guard let primary = NSScreen.screens.first else { return }
-        // Global top-left points → Cocoa (bottom-left of the primary screen).
-        let r = NSRect(x: globalRect.minX, y: primary.frame.height - globalRect.maxY,
-                       width: globalRect.width, height: globalRect.height)
-        let w = window ?? {
-            let w = NSWindow(contentRect: r, styleMask: [.borderless], backing: .buffered, defer: false)
-            w.isOpaque = false
-            w.backgroundColor = .clear
-            w.ignoresMouseEvents = true
-            w.level = .statusBar
-            w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-            w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView:
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color.accentColor, lineWidth: 5)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12))))
-            return w
-        }()
-        window = w
-        w.setFrame(r, display: true)
-        w.alphaValue = 1
-        w.orderFrontRegardless()
-        hideWork?.cancel()
-        let work = DispatchWorkItem { [weak w] in
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.35
-                w?.animator().alphaValue = 0
-            }, completionHandler: { w?.orderOut(nil) })
+/// The translucent green overlays to start a recording from: one per display in Display mode, or
+/// one over the window under the pointer in Window mode.
+@MainActor
+private final class TargetOverlays {
+    typealias Start = (CaptureTarget, String) -> Void
+
+    private var displayPanels: [OverlayPanel] = []
+    private var windowPanel: OverlayPanel?
+    private var hoverTimer: Timer?
+    private var hovered: HoveredWindow?
+    private var mode: CaptureMode?
+    private var onStart: Start?
+
+    func show(mode: CaptureMode, onStart: @escaping Start) {
+        self.onStart = onStart
+        if self.mode == mode, mode == .window ? hoverTimer != nil : !displayPanels.isEmpty { return }
+        hideAll()
+        self.mode = mode
+        switch mode {
+        case .display: showDisplays()
+        case .window: startHovering()
         }
-        hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
     }
+
+    func hideAll() {
+        displayPanels.forEach { $0.orderOut(nil) }
+        displayPanels = []
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        windowPanel?.orderOut(nil)
+        hovered = nil
+        mode = nil
+    }
+
+    private func start(_ target: CaptureTarget, _ label: String) {
+        let f = onStart
+        hideAll()
+        f?(target, label)
+    }
+
+    private func showDisplays() {
+        let names = CaptureChoices.displayNames()
+        for screen in NSScreen.screens {
+            guard let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
+            let id = n.uint32Value
+            let name = names[id] ?? "Display"
+            let px = CGDisplayCopyDisplayMode(id).map { "\($0.pixelWidth) × \($0.pixelHeight)" } ?? ""
+            let panel = OverlayPanel()
+            panel.state.title = name
+            panel.state.subtitle = px
+            panel.state.icon = Image(systemName: "display")
+            panel.state.onStart = { [weak self] in self?.start(.display(id), name) }
+            panel.setFrame(screen.frame, display: true)
+            panel.orderFrontRegardless()
+            displayPanels.append(panel)
+        }
+    }
+
+    private func startHovering() {
+        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateHover() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        hoverTimer = t
+        updateHover()
+    }
+
+    private func updateHover() {
+        let mouse = CGEvent(source: nil)?.location ?? .zero
+        // Over the bar (or another Glide window): keep the current overlay.
+        if Self.ownWindowContains(mouse) { return }
+        let found = HoveredWindow.under(mouse)
+        if found == hovered { return }
+        hovered = found
+        guard let w = found else { windowPanel?.orderOut(nil); return }
+        let panel = windowPanel ?? OverlayPanel()
+        windowPanel = panel
+        let label = w.title.isEmpty ? w.appName : "\(w.appName) — \(w.title)"
+        panel.state.title = w.appName
+        panel.state.subtitle = w.title
+        panel.state.icon = NSRunningApplication(processIdentifier: w.pid)?.icon.map { Image(nsImage: $0) } ?? Image(systemName: "macwindow")
+        panel.state.onStart = { [weak self] in self?.start(.window(w.id), label) }
+        // Clicking the overlay outside the button brings that app forward.
+        panel.state.onBackground = { NSRunningApplication(processIdentifier: w.pid)?.activate() }
+        panel.setFrame(cocoaRect(w.frame), display: true)
+        panel.orderFrontRegardless()
+    }
+
+    /// True if one of Glide's own visible windows (the bar, an overlay we keep) is under `p`, except
+    /// the window overlay itself, which must not block finding the window beneath it.
+    private static func ownWindowContains(_ p: CGPoint) -> Bool {
+        let cocoa = NSPoint(x: p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - p.y)
+        return NSApp.windows.contains { w in
+            w.isVisible && !(w is OverlayPanel) && w.level == .glideBar && NSMouseInRect(cocoa, w.frame, false)
+        }
+    }
+}
+
+/// The topmost normal window of another app under a point.
+private struct HoveredWindow: Equatable {
+    var id: UInt32
+    var pid: pid_t
+    var appName: String
+    var title: String
+    var frame: CGRect
+
+    static let hiddenOwners: Set<String> = ["Dock", "Window Server", "WindowManager", "Control Centre", "Control Center",
+                                            "Notification Centre", "Notification Center", "Spotlight", "SystemUIServer"]
+
+    static func under(_ p: CGPoint) -> HoveredWindow? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return nil }
+        let me = ProcessInfo.processInfo.processIdentifier
+        for w in list { // front to back
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != me,
+                  (w[kCGWindowLayer as String] as? Int) == 0,
+                  let dict = w[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: dict as CFDictionary), rect.contains(p) else { continue }
+            if let alpha = w[kCGWindowAlpha as String] as? Double, alpha <= 0 { continue }
+            let owner = w[kCGWindowOwnerName as String] as? String ?? ""
+            if hiddenOwners.contains(owner) { continue }
+            guard rect.width >= 120, rect.height >= 80, let id = w[kCGWindowNumber as String] as? UInt32 else { return nil }
+            let app = NSRunningApplication(processIdentifier: pid)?.localizedName ?? owner
+            return HoveredWindow(id: id, pid: pid, appName: app, title: w[kCGWindowName as String] as? String ?? "", frame: rect)
+        }
+        return nil
+    }
+}
+
+private final class OverlayState: ObservableObject {
+    @Published var title = ""
+    @Published var subtitle = ""
+    @Published var icon = Image(systemName: "display")
+    var onStart: () -> Void = {}
+    var onBackground: () -> Void = {}
+}
+
+private struct OverlayView: View {
+    @ObservedObject var state: OverlayState
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.green.opacity(0.22))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.green.opacity(0.9), lineWidth: 3))
+                .contentShape(Rectangle())
+                .onTapGesture { state.onBackground() }
+            VStack(spacing: 10) {
+                state.icon
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 40, height: 40)
+                    .foregroundStyle(.white)
+                Text(state.title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                if !state.subtitle.isEmpty {
+                    Text(state.subtitle)
+                        .font(.callout)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Button(action: state.onStart) {
+                    Label("Start Recording", systemImage: "record.circle")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .controlSize(.large)
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, 22).padding(.vertical, 18)
+            .frame(maxWidth: 420)
+            .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 16))
+            .padding(20)
+        }
+    }
+}
+
+/// Accepts the first click, so Start Recording works without first activating Glide.
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+private final class OverlayPanel: NSPanel {
+    let state = OverlayState()
+
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        level = .glideOverlay
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        contentView = FirstMouseHostingView(rootView: OverlayView(state: state))
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
 }
 
 /// Hands the hosting NSWindow to `onWindow` once the view is in it.

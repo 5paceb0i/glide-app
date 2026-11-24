@@ -13,6 +13,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private let queue = DispatchQueue(label: "glide.capture.screen", qos: .userInteractive)
     private let audioQueue = DispatchQueue(label: "glide.capture.system-audio", qos: .userInteractive)
     private var systemAudio: AudioTrackWriter?
+    private var config: SCStreamConfiguration?
 
     // Accessed only on `queue`.
     private var firstPTS: CMTime?
@@ -22,7 +23,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private(set) var framesDropped = 0
     private(set) var streamError: Error?
 
-    func start(filter: SCContentFilter, isWindow: Bool, width: Int, height: Int, url: URL,
+    /// `sourceRect` (display-local points) crops the display, e.g. to a window; nil = whole display.
+    func start(filter: SCContentFilter, sourceRect: CGRect?, width: Int, height: Int, url: URL,
                systemAudio: AudioTrackWriter? = nil) async throws {
         self.systemAudio = systemAudio
         try? FileManager.default.removeItem(at: url)
@@ -42,12 +44,15 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.colorSpaceName = CGColorSpace.sRGB
         config.queueDepth = 8
-        if isWindow {
-            // The renderer draws its own shadow; a resized window is scaled to fit the fixed video size.
-            config.ignoreShadowsSingleWindow = true
-            config.scalesToFit = true
-            config.preservesAspectRatio = true
+        if let sourceRect {
+            // Window recording: the display filtered down to that one window, cropped to it. (Capturing
+            // the window itself, desktop-independent, makes macOS badge its title bar as shared.)
+            config.sourceRect = sourceRect
+            config.ignoreShadowsDisplay = true // the renderer draws its own shadow
+            config.backgroundColor = CGColor.clear
+            self.config = config
         }
+        config.presenterOverlayPrivacyAlertSetting = .never
         config.capturesAudio = systemAudio != nil
         if systemAudio != nil {
             config.sampleRate = Int(AudioTrackWriter.sampleRate)
@@ -60,6 +65,15 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         if systemAudio != nil { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue) }
         try await stream.startCapture()
         self.stream = stream
+    }
+
+    /// Moves the crop (window recordings, when the window moves or is resized).
+    func updateSourceRect(_ rect: CGRect) {
+        guard let stream, let config else { return }
+        config.sourceRect = rect
+        stream.updateConfiguration(config) { error in
+            if let error { NSLog("Glide: updating the capture rect failed: \(error)") }
+        }
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
