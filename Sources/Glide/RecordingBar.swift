@@ -380,13 +380,10 @@ private struct OverlayView: View {
                         .truncationMode(.middle)
                 }
                 Button(action: state.onStart) {
-                    Label("Start Recording", systemImage: "record.circle")
+                    Label("Start Recording", systemImage: "record.circle.fill")
                         .font(.system(size: 15, weight: .semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 4)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-                .controlSize(.large)
+                .buttonStyle(SolidRedButtonStyle())
                 .padding(.top, 4)
             }
             .padding(.horizontal, 22).padding(.vertical, 18)
@@ -394,6 +391,22 @@ private struct OverlayView: View {
             .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 16))
             .padding(20)
         }
+    }
+}
+
+/// Always solid red: the overlay panel never becomes key, and standard button styles draw
+/// themselves faded in inactive windows.
+private struct SolidRedButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 9)
+                .fill(Color(red: 0.92, green: 0.16, blue: 0.16).opacity(1))
+                .brightness(configuration.isPressed ? -0.12 : 0))
+            .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+            .contentShape(RoundedRectangle(cornerRadius: 9))
     }
 }
 
