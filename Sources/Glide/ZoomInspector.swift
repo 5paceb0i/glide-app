@@ -127,3 +127,48 @@ struct ClipInspector: View {
         }
     }
 }
+
+/// Settings-panel section for the recorded audio tracks: volume and mute per track.
+struct AudioInspector: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if !model.audioTracks.isEmpty {
+            Section("Audio") {
+                ForEach(model.audioTracks, id: \.kind) { t in
+                    let v = model.edits.volume(t.kind)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Image(systemName: t.kind == "mic" ? "mic.fill" : "speaker.wave.2.fill")
+                                .foregroundStyle(AudioStyle.color(t.kind))
+                                .frame(width: 18)
+                            Text(t.kind == "mic" ? (t.deviceName ?? "Microphone") : "System audio").lineLimit(1)
+                            Spacer()
+                            Text(v == 0 ? "Muted" : "\(Int((v * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary)
+                            Button {
+                                model.setVolume(v == 0 ? 1 : 0, for: t.kind, interactive: false)
+                            } label: {
+                                Image(systemName: v == 0 ? "speaker.slash.fill" : "speaker.fill")
+                            }
+                            .buttonStyle(.borderless)
+                            .help(v == 0 ? "Unmute" : "Mute")
+                        }
+                        Slider(value: Binding(get: { v }, set: { nv in
+                            model.beginInteractive()
+                            model.setVolume(nv, for: t.kind, interactive: true)
+                        }), in: 0...1, onEditingChanged: { editing in
+                            if !editing { model.endInteractive() }
+                        })
+                    }
+                }
+                if model.speed != 1 {
+                    Text("Sped-up audio keeps its pitch.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+enum AudioStyle {
+    static func color(_ kind: String) -> Color { kind == "mic" ? .orange : .teal }
+}

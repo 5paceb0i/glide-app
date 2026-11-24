@@ -11,12 +11,22 @@ public struct ProjectEdits: Codable, Equatable {
     /// Playback speed of the clip (`nil` = 1×). Zoom times stay in recording time, so zooms stay
     /// attached to the content they frame; the camera is planned on the sped-up timeline.
     public var speed: Double? = nil
+    /// Audio track volumes 0…1 by kind ("system", "mic"); missing = 1.
+    public var volumes: [String: Double]? = nil
 
     public init(trimStart: Double = 0, trimEnd: Double? = nil, zooms: [ZoomSegment]? = nil, speed: Double? = nil) {
         self.trimStart = trimStart
         self.trimEnd = trimEnd
         self.zooms = zooms
         self.speed = speed
+    }
+
+    public func volume(_ kind: String) -> Double { min(max(volumes?[kind] ?? 1, 0), 1) }
+
+    public mutating func setVolume(_ v: Double, for kind: String) {
+        var m = volumes ?? [:]
+        m[kind] = abs(v - 1) < 1e-6 ? nil : min(max(v, 0), 1)
+        volumes = m.isEmpty ? nil : m
     }
 
     /// The speeds offered in the UI.

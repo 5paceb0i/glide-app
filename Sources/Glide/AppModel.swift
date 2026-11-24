@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
     // Editing state (see EditingModel.swift)
     @Published var edits = ProjectEdits()
     @Published var autoZooms: [ZoomSegment] = []
+    /// Waveforms of the project's audio tracks, by kind (loaded in the background on open).
+    @Published var waveforms: [String: Waveform] = [:]
     @Published var selectedZoomID: String? {
         didSet { if selectedZoomID != nil { clipSelected = false } }
     }
@@ -193,6 +195,23 @@ final class AppModel: ObservableObject {
         resetEditingState(edits: project.edits)
         if case .failed = phase { phase = .idle }
         preview.load(project: project, settings: settings)
+        loadWaveforms(project)
+    }
+
+    private func loadWaveforms(_ project: GlideProject) {
+        waveforms = [:]
+        let url = project.url
+        let tracks = project.manifest.audioTracks.map { ($0.kind, project.fileURL($0), $0.startTime) }
+        Task.detached(priority: .utility) {
+            var result: [String: Waveform] = [:]
+            for (kind, file, start) in tracks {
+                if let w = try? Waveform.load(url: file, startTime: start) { result[kind] = w }
+            }
+            let loaded = result
+            await MainActor.run {
+                if self.project?.url == url { self.waveforms = loaded }
+            }
+        }
     }
 
     func revealOutput() {

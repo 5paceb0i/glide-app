@@ -30,6 +30,7 @@ public struct GlideProject {
     public var manifestURL: URL { url.appendingPathComponent("manifest.json") }
     public var eventsURL: URL { url.appendingPathComponent("events.json") }
     public var settingsURL: URL { url.appendingPathComponent("settings.json") }
+    public func fileURL(_ track: MediaTrack) -> URL { url.appendingPathComponent(track.file) }
 
     public static func load(from url: URL) throws -> GlideProject {
         let dec = JSONDecoder()

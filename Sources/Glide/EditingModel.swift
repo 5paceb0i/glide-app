@@ -159,6 +159,14 @@ extension AppModel {
         selectedZoomID = nil
     }
 
+    // MARK: Audio
+
+    var audioTracks: [MediaTrack] { project?.manifest.audioTracks ?? [] }
+
+    func setVolume(_ v: Double, for kind: String, interactive: Bool) {
+        if interactive { updateInteractive { $0.setVolume(v, for: kind) } } else { edit { $0.setVolume(v, for: kind) } }
+    }
+
     func setSpeed(_ v: Double) {
         edit { $0.speed = abs(v - 1) < 1e-9 ? nil : v }
     }

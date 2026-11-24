@@ -12,9 +12,15 @@ struct EditorTimeline: View {
     private let rulerH: CGFloat = 20
     private let clipH: CGFloat = 34
     private let laneH: CGFloat = 34
+    private let audioH: CGFloat = 30
     private let gap: CGFloat = 6
     private let side: CGFloat = 10
     static let space = "timeline"
+
+    private var hasAudio: Bool { !model.audioTracks.isEmpty }
+    /// Height of the audio lane plus its gap (0 without audio).
+    private var audioBlock: CGFloat { hasAudio ? audioH + gap : 0 }
+    private var totalH: CGFloat { rulerH + clipH + laneH + 2 * gap + audioBlock }
 
     var body: some View {
         GeometryReader { geo in
@@ -34,19 +40,24 @@ struct EditorTimeline: View {
                 clipTrack(duration: duration, pps: pps, x: x, time: time)
                     .offset(y: rulerH + gap)
 
+                if hasAudio {
+                    audioLane(duration: duration, width: width, x: x)
+                        .offset(y: rulerH + gap + clipH + gap)
+                }
+
                 zoomLane(duration: duration, pps: pps, x: x, time: time)
-                    .offset(y: rulerH + gap + clipH + gap)
+                    .offset(y: rulerH + gap + clipH + gap + audioBlock)
 
                 // Playhead.
                 Rectangle()
                     .fill(Color.accentColor)
-                    .frame(width: 2, height: rulerH + clipH + laneH + 2 * gap)
+                    .frame(width: 2, height: totalH)
                     .offset(x: x(preview.currentTime) - 1)
                     .allowsHitTesting(false)
             }
             .coordinateSpace(name: Self.space)
         }
-        .frame(height: rulerH + clipH + laneH + 2 * gap)
+        .frame(height: totalH)
         .disabled(!preview.isLoaded)
         .opacity(preview.isLoaded ? 1 : 0.5)
     }
@@ -121,6 +132,50 @@ struct EditorTimeline: View {
             TrimHandle(leading: false, value: r.end, px: x(r.end), height: clipH, pps: pps, preview: preview)
         }
         .frame(height: clipH, alignment: .topLeading)
+    }
+
+    // MARK: Audio lane
+
+    /// Waveforms of all audio tracks (scaled by their volumes), mirrored around the centre line.
+    /// Trimmed-away parts are dimmed.
+    private func audioLane(duration: Double, width: CGFloat, x: @escaping (Double) -> CGFloat) -> some View {
+        let r = model.edits.range(duration: duration)
+        let tracks = model.audioTracks.compactMap { t in model.waveforms[t.kind].map { (t.kind, $0, model.edits.volume(t.kind)) } }
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.secondary.opacity(0.08))
+                .frame(width: x(duration) - x(0), height: audioH)
+                .offset(x: x(0))
+            Canvas { ctx, size in
+                let mid = size.height / 2
+                let colW: CGFloat = 2
+                for (kind, wave, vol) in tracks where vol > 0 {
+                    var path = Path()
+                    var px = x(0)
+                    while px < x(duration) {
+                        let t0 = Double((px - x(0)) / (x(duration) - x(0))) * duration
+                        let t1 = Double((px + colW - x(0)) / (x(duration) - x(0))) * duration
+                        // Perceptual-ish scale so quiet speech is still visible.
+                        let p = CGFloat(sqrt(Double(wave.peak(from: t0, to: t1)) * vol))
+                        let h = max(p * (mid - 2), 0.5)
+                        path.addRect(CGRect(x: px, y: mid - h, width: colW - 0.5, height: 2 * h))
+                        px += colW
+                    }
+                    ctx.fill(path, with: .color(AudioStyle.color(kind).opacity(0.75)))
+                }
+                // Dim the trimmed-away parts.
+                ctx.fill(Path(CGRect(x: x(0), y: 0, width: x(r.start) - x(0), height: size.height)),
+                         with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.6)))
+                ctx.fill(Path(CGRect(x: x(r.end), y: 0, width: x(duration) - x(r.end), height: size.height)),
+                         with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.6)))
+            }
+            .frame(height: audioH)
+            .allowsHitTesting(false)
+            if tracks.isEmpty {
+                ProgressView().controlSize(.mini).offset(x: x(0) + 8, y: audioH / 2 - 8)
+            }
+        }
+        .frame(height: audioH, alignment: .topLeading)
     }
 
     // MARK: Zoom lane

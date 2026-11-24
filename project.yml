@@ -65,6 +65,16 @@ targets:
     settings:
       base:
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path"
+  glide-sync:
+    type: tool
+    platform: macOS
+    sources: [Sources/glide-sync]
+    dependencies:
+      - target: GlideCore
+        embed: false
+    settings:
+      base:
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path"
   GlideCoreTests:
     type: bundle.unit-test
     platform: macOS
@@ -83,5 +93,6 @@ schemes:
         Glide: all
         glide-render: all
         glide-fixture: all
+        glide-sync: all
     test:
       targets: [GlideCoreTests]

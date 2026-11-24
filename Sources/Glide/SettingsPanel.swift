@@ -9,6 +9,7 @@ struct SettingsPanel: View {
             Form {
                 ClipInspector()
                 ZoomInspector()
+                AudioInspector()
                 Section("Auto zoom") {
                     Toggle("Auto zoom", isOn: $model.settings.autoZoom)
                     slider("Max zoom", $model.settings.maxZoom, 1.0...3.5, "%.2f×")

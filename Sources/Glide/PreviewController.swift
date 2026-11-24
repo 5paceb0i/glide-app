@@ -19,6 +19,8 @@ final class PreviewController: NSObject, ObservableObject {
     private weak var view: MTKView?
     private var drawUntil = Date.distantPast
     private var loadID = UUID()
+    /// Composition track IDs of the audio tracks, for live volume changes.
+    private var audioTrackIDs: [String: CMPersistentTrackID] = [:]
 
     var duration: Double { renderer?.project.manifest.duration ?? 0 }
     var range: (start: Double, end: Double) { renderer?.outputRange ?? (0, 0) }
@@ -35,9 +37,22 @@ final class PreviewController: NSObject, ObservableObject {
         isLoaded = false
         loadError = nil
         renderer = nil
-        let source = PlayerFrameSource(url: project.screenURL)
         Task {
             do {
+                // With audio: a composition of the screen video and the audio tracks (item time = recording time).
+                let audio = try? await ProjectAudio.previewAsset(project: project)
+                guard self.loadID == id else { return }
+                let source: PlayerFrameSource
+                if let audio {
+                    let item = AVPlayerItem(asset: audio.asset)
+                    item.audioTimePitchAlgorithm = .spectral
+                    item.audioMix = ProjectAudio.audioMix(edits: project.edits, trackIDs: audio.trackIDs)
+                    source = PlayerFrameSource(item: item, muted: false)
+                    self.audioTrackIDs = audio.trackIDs
+                } else {
+                    source = PlayerFrameSource(url: project.screenURL)
+                    self.audioTrackIDs = [:]
+                }
                 let r = try await Renderer(project: project, settings: settings, source: source, device: device)
                 guard self.loadID == id else { return }
                 self.source = source
@@ -65,6 +80,9 @@ final class PreviewController: NSObject, ObservableObject {
         renderer.update(settings: settings, edits: edits)
         revision += 1
         if isPlaying, let source, source.player.rate != Float(speed) { source.player.rate = Float(speed) }
+        if let edits, !audioTrackIDs.isEmpty {
+            source?.player.currentItem?.audioMix = ProjectAudio.audioMix(edits: edits, trackIDs: audioTrackIDs)
+        }
         // Keep the playhead inside the (possibly new) trim range.
         let r = renderer.outputRange
         if currentTime < r.start || currentTime > r.end { seek(to: min(max(currentTime, r.start), r.end)) }

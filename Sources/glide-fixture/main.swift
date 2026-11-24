@@ -15,12 +15,32 @@ let scaleFactor = 2.0
 
 var args = Array(CommandLine.arguments.dropFirst())
 guard let outPath = args.first, !outPath.hasPrefix("-") else {
-    FileHandle.standardError.write("usage: glide-fixture <out-dir.glide> [--duration seconds]\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: glide-fixture <out-dir.glide> [--duration seconds] [--audio]\n".data(using: .utf8)!)
     exit(2)
 }
 var duration = 13.0
 if let i = args.firstIndex(of: "--duration"), i + 1 < args.count, let d = Double(args[i + 1]) { duration = d }
 let outURL = URL(fileURLWithPath: outPath)
+let withAudio = args.contains("--audio")
+
+/// Writes a 48 kHz stereo 16-bit CAF of `length` seconds from a sample function.
+func writeTone(to url: URL, length: Double, _ f: (Double) -> Double) throws {
+    let rate = 48_000.0
+    let file = try AVAudioFile(forWriting: url, settings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 2,
+        AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+        AVLinearPCMIsNonInterleaved: false,
+    ], commonFormat: .pcmFormatFloat32, interleaved: false)
+    let n = Int(length * rate)
+    let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(n))!
+    buf.frameLength = AVAudioFrameCount(n)
+    for i in 0..<n {
+        let v = Float(f(Double(i) / rate))
+        buf.floatChannelData![0][i] = v
+        buf.floatChannelData![1][i] = v
+    }
+    try file.write(from: buf)
+}
 
 // MARK: - Layout (source pixels, top-left origin)
 
@@ -295,9 +315,23 @@ let ibeam = cursorSprite(widthPt: 16, heightPt: 24) { p in
 do {
     try? FileManager.default.removeItem(at: outURL)
     try GlideProject.createDirectories(at: outURL)
-    let manifest = Manifest(displayID: 1, displayX: 0, displayY: 0, displayWidth: Double(W) / scaleFactor,
+    var manifest = Manifest(displayID: 1, displayX: 0, displayY: 0, displayWidth: Double(W) / scaleFactor,
                             displayHeight: Double(H) / scaleFactor, scaleFactor: scaleFactor,
                             videoWidth: W, videoHeight: H, fps: 60, startHostTime: 0, duration: duration)
+    if withAudio {
+        // System audio: a 60 ms 1 kHz beep at every click (on the recording timeline, starting at 0).
+        // Mic: a quiet 440 Hz tone, file starting 0.2 s before the first frame, with a 1 s silence at 5–6 s.
+        let clickTimes = events.clicks.filter { $0.phase == "down" }.map(\.t)
+        try writeTone(to: outURL.appendingPathComponent("system-audio.caf"), length: duration) { t in
+            clickTimes.contains { t >= $0 && t < $0 + 0.06 } ? 0.5 * sin(2 * .pi * 1000 * t) : 0
+        }
+        try writeTone(to: outURL.appendingPathComponent("mic.caf"), length: duration + 0.2) { t in
+            let rt = t - 0.2
+            return rt >= 5 && rt < 6 ? 0 : 0.2 * sin(2 * .pi * 440 * t)
+        }
+        manifest.audio = [MediaTrack(kind: "system", file: "system-audio.caf", startTime: 0, deviceName: "System Audio"),
+                          MediaTrack(kind: "mic", file: "mic.caf", startTime: -0.2, deviceName: "Fixture Mic")]
+    }
     let project = GlideProject(url: outURL, manifest: manifest, events: events)
     try project.save(includeSettings: false)
     try writePNG(arrow, to: project.cursorURL(id: "arrow"))

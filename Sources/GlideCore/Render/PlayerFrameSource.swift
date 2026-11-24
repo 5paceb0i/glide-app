@@ -8,8 +8,12 @@ public final class PlayerFrameSource: FrameSource {
     private let output: AVPlayerItemVideoOutput
     private var last: CVPixelBuffer?
 
-    public init(url: URL) {
-        let item = AVPlayerItem(url: url)
+    public convenience init(url: URL) {
+        self.init(item: AVPlayerItem(url: url))
+    }
+
+    /// `item` may carry audio (then pass `muted: false`).
+    public init(item: AVPlayerItem, muted: Bool = true) {
         output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferMetalCompatibilityKey as String: true,
@@ -18,7 +22,7 @@ public final class PlayerFrameSource: FrameSource {
         output.suppressesPlayerRendering = true
         item.add(output)
         player = AVPlayer(playerItem: item)
-        player.isMuted = true
+        player.isMuted = muted
         player.actionAtItemEnd = .pause
         player.automaticallyWaitsToMinimizeStalling = false
     }

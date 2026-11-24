@@ -61,8 +61,23 @@ public enum Exporter {
             assetWriterInput: input,
             sourcePixelBufferAttributes: RawVideoFormat.bgraBufferAttributes(width: settings.outputWidth, height: settings.outputHeight))
         writer.add(input)
+
+        // Audio: trimmed, time-scaled (pitch preserved) and mixed, read on its own queue so the
+        // writer can interleave it with the video.
+        var audioFeed: AudioFeed?
+        do {
+            if let audio = try await ProjectAudio.exportComposition(project: project, fps: settings.fps) {
+                let feed = try AudioFeed(asset: audio.asset, tracks: audio.tracks, mix: audio.mix)
+                guard writer.canAdd(feed.input) else { throw GlideError.message("the writer refused the audio track") }
+                writer.add(feed.input)
+                audioFeed = feed
+            }
+        } catch {
+            throw GlideError.message("Preparing the audio failed: \(error)")
+        }
         guard writer.startWriting() else { throw writer.error ?? GlideError.message("Cannot start writing") }
         writer.startSession(atSourceTime: .zero)
+        try audioFeed?.start()
 
         let count = renderer.frameCount
         // Exact rational timestamps (e.g. 60 fps → 1/60 s steps).
@@ -95,6 +110,7 @@ public enum Exporter {
         for i in 0..<count {
             if isCancelled?() == true {
                 inFlight.forEach { $0.cb.waitUntilCompleted() }
+                audioFeed?.cancel()
                 writer.cancelWriting()
                 throw CancellationError()
             }
@@ -110,11 +126,86 @@ public enum Exporter {
         }
         while !inFlight.isEmpty { try appendOldest() }
         input.markAsFinished()
+        if let audioFeed { try await audioFeed.finished() }
         writer.endSession(atSourceTime: pts(count))
         await writer.finishWriting()
         if writer.status != .completed { throw writer.error ?? GlideError.message("Export failed") }
         return ExportStats(frames: count, duration: Double(count) / settings.fps,
                            wallSeconds: Date().timeIntervalSince(start),
                            averageSamples: Double(totalSamples) / Double(count), gpuWait: gpuWait, encoderWait: encoderWait)
+    }
+}
+
+/// Pulls mixed PCM from an audio composition into an AAC writer input whenever the writer wants it.
+final class AudioFeed {
+    let input: AVAssetWriterInput
+    private let reader: AVAssetReader
+    private let output: AVAssetReaderAudioMixOutput
+    private let queue = DispatchQueue(label: "glide.export.audio")
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var result: Result<Void, Error>?
+    private let lock = NSLock()
+
+    init(asset: AVAsset, tracks: [AVAssetTrack], mix: AVAudioMix) throws {
+        reader = try AVAssetReader(asset: asset)
+        output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 2,
+            AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ])
+        output.audioMix = mix
+        output.audioTimePitchAlgorithm = .spectral
+        reader.add(output)
+        input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: 192_000,
+        ])
+        input.expectsMediaDataInRealTime = false
+    }
+
+    func start() throws {
+        guard reader.startReading() else { throw reader.error ?? GlideError.message("Cannot read the audio") }
+        input.requestMediaDataWhenReady(on: queue) { [self] in
+            while input.isReadyForMoreMediaData {
+                if let sb = output.copyNextSampleBuffer() {
+                    if !input.append(sb) { finish(.failure(GlideError.message("Appending audio failed"))); return }
+                } else {
+                    input.markAsFinished()
+                    finish(reader.status == .failed ? .failure(reader.error ?? GlideError.message("Reading the audio failed")) : .success(()))
+                    return
+                }
+            }
+        }
+    }
+
+    func cancel() {
+        reader.cancelReading()
+        finish(.failure(CancellationError()))
+    }
+
+    private func finish(_ r: Result<Void, Error>) {
+        lock.lock()
+        guard result == nil else { lock.unlock(); return }
+        result = r
+        let c = continuation
+        continuation = nil
+        lock.unlock()
+        c?.resume(with: r)
+    }
+
+    /// Waits until all audio was handed to the writer.
+    func finished() async throws {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            lock.lock()
+            if let r = result { lock.unlock(); c.resume(with: r); return }
+            continuation = c
+            lock.unlock()
+        }
     }
 }
