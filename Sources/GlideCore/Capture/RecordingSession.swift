@@ -39,7 +39,7 @@ public final class RecordingSession {
     /// Window recordings: the display the window is captured from, and the current crop.
     private var captureDisplayFrame = CGRect.zero
     private var sourceRect: CGRect?
-    /// Capture rate: the display's refresh rate (60, 120 on ProMotion, …).
+    /// Capture rate: the display's refresh rate, at most 60.
     private var fps = 60.0
     private var sourceInfo = CaptureSourceInfo(kind: "display")
 
@@ -171,7 +171,8 @@ public final class RecordingSession {
         return m.displayFrame.offsetBy(dx: -captureDisplayFrame.minX, dy: -captureDisplayFrame.minY)
     }
 
-    /// The display's maximum refresh rate, clamped to 24…120 (60 if unknown).
+    /// Capture rate: the display's refresh rate, capped at 60 (exports are at most 60 fps, so more
+    /// frames only cost disk space and encoder time); 60 if unknown.
     @MainActor static func refreshRate(of id: CGDirectDisplayID) -> Double {
         let screen = NSScreen.screens.first {
             ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
@@ -179,7 +180,7 @@ public final class RecordingSession {
         var hz = Double(screen?.maximumFramesPerSecond ?? 0)
         if hz <= 0 { hz = CGDisplayCopyDisplayMode(id)?.refreshRate ?? 0 }
         if hz <= 0 { hz = 60 }
-        return min(max(hz.rounded(), 24), 120)
+        return min(max(hz.rounded(), 24), 60)
     }
 
     /// HEVC wants even dimensions.
