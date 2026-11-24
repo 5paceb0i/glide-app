@@ -15,13 +15,62 @@ let scaleFactor = 2.0
 
 var args = Array(CommandLine.arguments.dropFirst())
 guard let outPath = args.first, !outPath.hasPrefix("-") else {
-    FileHandle.standardError.write("usage: glide-fixture <out-dir.glide> [--duration seconds] [--audio]\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: glide-fixture <out-dir.glide> [--duration seconds] [--audio] [--webcam]\n".data(using: .utf8)!)
     exit(2)
 }
 var duration = 13.0
 if let i = args.firstIndex(of: "--duration"), i + 1 < args.count, let d = Double(args[i + 1]) { duration = d }
 let outURL = URL(fileURLWithPath: outPath)
 let withAudio = args.contains("--audio")
+let withWebcam = args.contains("--webcam")
+
+/// Synthetic webcam: 1280×720 @ 30 fps, a gradient with an "R" (to see mirroring) and a dot moving
+/// left → right over the whole recording.
+func writeWebcam(to url: URL, length: Double) throws {
+    let w = 1280, h = 720
+    try? FileManager.default.removeItem(at: url)
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
+        AVVideoColorPropertiesKey: ColorTags.videoColorProperties,
+    ])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input,
+                                                       sourcePixelBufferAttributes: RawVideoFormat.bgraBufferAttributes(width: w, height: h))
+    writer.add(input)
+    guard writer.startWriting() else { throw writer.error ?? GlideError.message("webcam writer") }
+    writer.startSession(atSourceTime: .zero)
+    let n = Int(length * 30)
+    for i in 0..<n {
+        var pbOut: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &pbOut)
+        let pb = pbOut!
+        CVPixelBufferLockBaseAddress(pb, [])
+        let ctx = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: w, height: h, bitsPerComponent: 8,
+                            bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        let grad = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                              colors: [CGColor(red: 0.2, green: 0.5, blue: 0.3, alpha: 1), CGColor(red: 0.9, green: 0.8, blue: 0.5, alpha: 1)] as CFArray,
+                              locations: [0, 1])!
+        ctx.drawLinearGradient(grad, start: .zero, end: CGPoint(x: w, y: h), options: [])
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        NSAttributedString(string: "R", attributes: [.font: NSFont.systemFont(ofSize: 420, weight: .black),
+                                                     .foregroundColor: NSColor.white]).draw(at: CGPoint(x: 500, y: 120))
+        NSGraphicsContext.current = nil
+        let x = 200 + Double(w - 400) * Double(i) / Double(n)
+        ctx.setFillColor(CGColor(red: 0.9, green: 0.1, blue: 0.2, alpha: 1))
+        ctx.fillEllipse(in: CGRect(x: x - 40, y: 560, width: 80, height: 80))
+        CVPixelBufferUnlockBaseAddress(pb, [])
+        ColorTags.apply709(pb)
+        while !input.isReadyForMoreMediaData { usleep(1000) }
+        adaptor.append(pb, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: 30))
+    }
+    input.markAsFinished()
+    writer.endSession(atSourceTime: CMTime(value: CMTimeValue(n), timescale: 30))
+    let sema = DispatchSemaphore(value: 0)
+    writer.finishWriting { sema.signal() }
+    sema.wait()
+    if writer.status != .completed { throw writer.error ?? GlideError.message("webcam finish") }
+}
 
 /// Writes a 48 kHz stereo 16-bit CAF of `length` seconds from a sample function.
 func writeTone(to url: URL, length: Double, _ f: (Double) -> Double) throws {
@@ -331,6 +380,10 @@ do {
         }
         manifest.audio = [MediaTrack(kind: "system", file: "system-audio.caf", startTime: 0, deviceName: "System Audio"),
                           MediaTrack(kind: "mic", file: "mic.caf", startTime: -0.2, deviceName: "Fixture Mic")]
+    }
+    if withWebcam {
+        try writeWebcam(to: outURL.appendingPathComponent("webcam.mov"), length: duration + 0.1)
+        manifest.webcam = MediaTrack(kind: "webcam", file: "webcam.mov", startTime: -0.1, deviceName: "Fixture Camera")
     }
     let project = GlideProject(url: outURL, manifest: manifest, events: events)
     try project.save(includeSettings: false)

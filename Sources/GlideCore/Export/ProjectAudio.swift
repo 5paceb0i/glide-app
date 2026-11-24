@@ -60,6 +60,20 @@ public enum ProjectAudio {
         return (comp.copy() as! AVComposition, ids)
     }
 
+    /// The webcam movie placed on the recording timeline (item time = recording time), for a second
+    /// preview player. Nil without a webcam.
+    public static func webcamAsset(project: GlideProject) async throws -> AVAsset? {
+        guard let cam = project.manifest.webcam else { return nil }
+        let asset = AVURLAsset(url: project.fileURL(cam))
+        guard FileManager.default.fileExists(atPath: asset.url.path),
+              let src = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+        let comp = AVMutableComposition()
+        guard let v = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+        try await insert(src, startTime: cam.startTime, recording: 0, project.manifest.duration + 1, into: v)
+        withExtendedLifetime(asset) {}
+        return comp.copy() as! AVComposition
+    }
+
     /// Audio for export: the trimmed range, time-scaled to the clip speed (composition time = output
     /// time). Nil when there is nothing audible.
     public static func exportComposition(project: GlideProject, fps: Double) async throws

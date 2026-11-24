@@ -23,6 +23,9 @@ struct Uniforms {
     float4 cursorInfo;  // hasCursor, unused…
     float4 ripple[4];   // x, y (output px), radius, alpha
     float4 rippleInfo;  // count, ring width (px)
+    float4 camRect;     // webcam bubble x, y, w, h (output px)
+    float4 camInfo;     // enabled, corner radius (px), shadow radius (px), shadow opacity
+    float4 camUV;       // crop: u0, v0, du, dv (du < 0 = mirrored)
 };
 
 struct SubSample {
@@ -118,6 +121,7 @@ fragment float4 glideFragment(VOut in [[stage_in]],
                               texture2d<float> screen [[texture(0)]],
                               texture2d<float> cursorTex [[texture(1)]],
                               texture2d<float> bgTex [[texture(2)]],
+                              texture2d<float> camTex [[texture(3)]],
                               sampler screenSampler [[sampler(0)]],
                               sampler mipSampler [[sampler(1)]]) {
     float2 p = in.pos.xy;
@@ -170,6 +174,23 @@ fragment float4 glideFragment(VOut in [[stage_in]],
             content = mix(content, float3(1.0), ring * r.w);
         }
         col = mix(col, content, cov);
+    }
+
+    // Webcam bubble (over everything; not motion-blurred: it doesn't move with the camera).
+    if (u.camInfo.x > 0.5) {
+        float CR = max(u.camInfo.z, 1.0);
+        float csd = roundedRectSDF(p - float2(0.0, CR * 0.25), u.camRect, u.camInfo.y);
+        float csh = 1.0 - smoothstep(-0.35 * CR, CR, csd);
+        col *= 1.0 - u.camInfo.w * csh * csh;
+        float cd = roundedRectSDF(p, u.camRect, u.camInfo.y);
+        float ccov = clamp(0.5 - cd, 0.0, 1.0);
+        if (ccov > 0.0) {
+            float2 q = (p - u.camRect.xy) / u.camRect.zw;
+            float2 uv = u.camUV.xy + q * u.camUV.zw;
+            float lod = log2(max(u.camRect.z > 0.0 ? abs(u.camUV.z) * float(camTex.get_width()) / u.camRect.z : 1.0, 1.0));
+            float3 cc = camTex.sample(mipSampler, uv, level(lod)).rgb;
+            col = mix(col, cc, ccov);
+        }
     }
 
     // Encode to sRGB with ±1 LSB triangular dither (avoids gradient banding).

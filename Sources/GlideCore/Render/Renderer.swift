@@ -41,6 +41,9 @@ private struct Uniforms {
     var cursorInfo = SIMD4<Float>.zero
     var ripple: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero)
     var rippleInfo = SIMD4<Float>.zero
+    var camRect = SIMD4<Float>.zero
+    var camInfo = SIMD4<Float>.zero
+    var camUV = SIMD4<Float>.zero
 }
 
 private struct SubSample {
@@ -77,11 +80,17 @@ public final class Renderer {
     private let placeholderTexture: MTLTexture
     private var bgImage: (path: String, texture: MTLTexture)?
     private var hasScreenFrame = false
+    /// Webcam: frames by webcam-file time (= recording time − `webcamStart`).
+    private let webcamSource: FrameSource?
+    private let webcamStart: Double
+    private var webcamTex: MTLTexture?
     private let maxSamples = 64
 
-    /// `source == nil` → a sequential file reader starting at the trim start (export).
+    /// `source == nil` → sequential file readers starting at the trim start (export), for the screen
+    /// and the webcam. With a `source` (preview), pass `webcamSource` for the webcam (its time =
+    /// recording time, see `ProjectAudio.webcamAsset`) or nil for none.
     public init(project: GlideProject, settings: RenderSettings, source: FrameSource? = nil,
-                device: MTLDevice? = nil) async throws {
+                webcamSource: FrameSource? = nil, device: MTLDevice? = nil) async throws {
         self.project = project
         self.settings = settings
         guard let device = device ?? MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
@@ -94,9 +103,18 @@ public final class Renderer {
         srcH = Double(project.manifest.videoHeight)
         if let source {
             self.source = source
+            self.webcamSource = webcamSource
+            webcamStart = 0
         } else {
             let start = project.edits.range(duration: project.manifest.duration, fps: settings.fps).start
             self.source = try await SourceFrameReader(url: project.screenURL, startTime: start)
+            if let cam = project.manifest.webcam, FileManager.default.fileExists(atPath: project.fileURL(cam).path) {
+                self.webcamSource = try? await SourceFrameReader(url: project.fileURL(cam), startTime: max(start - cam.startTime, 0))
+                webcamStart = cam.startTime
+            } else {
+                self.webcamSource = nil
+                webcamStart = 0
+            }
         }
         plan = project.plan(settings: settings)
 
@@ -212,6 +230,33 @@ public final class Renderer {
         return list[best]
     }
 
+    // MARK: Webcam
+
+    /// Uploads the webcam frame for recording time `t` (if it changed) and returns the texture.
+    private func uploadWebcamFrame(at t: Double, commandBuffer cb: MTLCommandBuffer) -> MTLTexture? {
+        guard let webcamSource, let f = webcamSource.frame(at: t - webcamStart) else { return nil }
+        let w = CVPixelBufferGetWidth(f.pb), h = CVPixelBufferGetHeight(f.pb)
+        if webcamTex == nil || webcamTex!.width != w || webcamTex!.height != h {
+            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: w, height: h, mipmapped: true)
+            td.usage = [.shaderRead]
+            td.storageMode = .private
+            webcamTex = device.makeTexture(descriptor: td)
+        } else if !f.changed {
+            return webcamTex
+        }
+        guard let tex = webcamTex else { return nil }
+        var cv: CVMetalTexture?
+        CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, f.pb, nil, .bgra8Unorm_srgb, w, h, 0, &cv)
+        guard let cv, let src = CVMetalTextureGetTexture(cv), let blit = cb.makeBlitCommandEncoder() else { return tex }
+        blit.copy(from: src, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: w, height: h, depth: 1),
+                  to: tex, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
+        blit.generateMipmaps(for: tex)
+        blit.endEncoding()
+        cb.addCompletedHandler { _ in _ = cv }
+        return tex
+    }
+
     // MARK: Encoding
 
     /// Renders output frame `index` (recording time = trim start + index × speed / fps) into a BGRA pixel buffer, synchronously.
@@ -273,6 +318,8 @@ public final class Renderer {
                 hasScreenFrame = true
             }
         }
+
+        let cam = settings.showWebcam ? uploadWebcamFrame(at: t, commandBuffer: cb) : nil
 
         // Shutter sub-samples. The shutter is open for a fraction of an *output* frame, which spans
         // `speed / fps` seconds of recording time.
@@ -345,6 +392,29 @@ public final class Renderer {
             u.rippleInfo = SIMD4(Float(ripples.count), Float(3 * ls), 0, 0)
         }
 
+        if let cam {
+            // Bubble size/position in output px; shrinks while zoomed in.
+            let side = min(W, H)
+            let zoom = plan.camera(at: t).scale
+            let shrink = settings.webcamShrinkOnZoom ? 1 - 0.35 * min(max(zoom - 1, 0), 1) : 1
+            let h = settings.webcamSize * side * shrink
+            let aspect = settings.webcamShape == "landscape" ? 16.0 / 9.0 : 1.0
+            let w = h * aspect
+            let m = settings.webcamMargin * side
+            let left = settings.webcamPosition.hasSuffix("Left"), top = settings.webcamPosition.hasPrefix("top")
+            let x = left ? m : W - m - w, y = top ? m : H - m - h
+            u.camRect = SIMD4(Float(x), Float(y), Float(w), Float(h))
+            let radius = settings.webcamShape == "circle" ? h / 2 : h * 0.16
+            u.camInfo = SIMD4(1, Float(radius), Float(28 * ls), Float(0.45))
+            // Centre crop of the camera image to the bubble's aspect.
+            let ca = Double(cam.width) / Double(cam.height)
+            var du = 1.0, dv = 1.0
+            if ca > aspect { du = aspect / ca } else { dv = ca / aspect }
+            var u0 = (1 - du) / 2
+            if settings.webcamMirror { u0 += du; du = -du }
+            u.camUV = SIMD4(Float(u0), Float((1 - dv) / 2), Float(du), Float(dv))
+        }
+
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = target
         rp.colorAttachments[0].loadAction = .dontCare
@@ -356,6 +426,7 @@ public final class Renderer {
         enc.setFragmentTexture(screenTex, index: 0)
         enc.setFragmentTexture(cursorTex ?? placeholderTexture, index: 1)
         enc.setFragmentTexture(bg ?? placeholderTexture, index: 2)
+        enc.setFragmentTexture(cam ?? placeholderTexture, index: 3)
         enc.setFragmentSamplerState(screenSampler, index: 0)
         enc.setFragmentSamplerState(mipSampler, index: 1)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)

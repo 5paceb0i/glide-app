@@ -30,6 +30,28 @@ struct SettingsPanel: View {
                     slider("Shutter angle", $model.settings.shutterAngle, 30...360, "%.0f°")
                         .disabled(!model.settings.motionBlur)
                 }
+                if model.project?.manifest.webcam != nil {
+                    Section("Webcam") {
+                        Toggle("Show webcam", isOn: $model.settings.showWebcam)
+                        Group {
+                            Picker("Position", selection: $model.settings.webcamPosition) {
+                                Text("Bottom right").tag("bottomRight")
+                                Text("Bottom left").tag("bottomLeft")
+                                Text("Top right").tag("topRight")
+                                Text("Top left").tag("topLeft")
+                            }
+                            Picker("Shape", selection: $model.settings.webcamShape) {
+                                Text("Circle").tag("circle")
+                                Text("Rounded square").tag("square")
+                                Text("Landscape").tag("landscape")
+                            }
+                            slider("Size", $model.settings.webcamSize, 0.1...0.45, "%.0f%%", scale: 100)
+                            Toggle("Shrink while zoomed in", isOn: $model.settings.webcamShrinkOnZoom)
+                            Toggle("Mirror", isOn: $model.settings.webcamMirror)
+                        }
+                        .disabled(!model.settings.showWebcam)
+                    }
+                }
                 Section("Look") {
                     Picker("Background", selection: $model.settings.background) {
                         ForEach(BackgroundPreset.all, id: \.name) { p in

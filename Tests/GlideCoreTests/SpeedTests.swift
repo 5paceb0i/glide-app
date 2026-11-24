@@ -70,3 +70,29 @@ final class SpeedTests: XCTestCase {
         }
     }
 }
+
+final class MediaModelTests: XCTestCase {
+    func testOldManifestHasNoMedia() throws {
+        let json = #"{"version":1,"displayID":1,"displayX":0,"displayY":0,"displayWidth":1440,"displayHeight":900,"scaleFactor":2,"videoWidth":2880,"videoHeight":1800,"fps":60,"startHostTime":0,"duration":10,"colorSpace":"sRGB"}"#
+        let m = try JSONDecoder().decode(Manifest.self, from: Data(json.utf8))
+        XCTAssertTrue(m.audioTracks.isEmpty)
+        XCTAssertNil(m.webcam)
+    }
+
+    func testVolumes() {
+        var e = ProjectEdits()
+        XCTAssertEqual(e.volume("mic"), 1)
+        e.setVolume(0.4, for: "mic")
+        XCTAssertEqual(e.volume("mic"), 0.4)
+        e.setVolume(1, for: "mic")
+        XCTAssertNil(e.volumes)
+        XCTAssertTrue(e.isEmpty)
+    }
+
+    func testOldSettingsGetWebcamDefaults() throws {
+        let s = try RenderSettings.decode(from: Data(#"{"maxZoom": 2.5}"#.utf8))
+        XCTAssertEqual(s.maxZoom, 2.5)
+        XCTAssertEqual(s.webcamShape, "circle")
+        XCTAssertTrue(s.showWebcam)
+    }
+}

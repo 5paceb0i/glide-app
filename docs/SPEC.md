@@ -18,6 +18,15 @@
 - Added to M2 at the user's request: **clip speed** (1×–2× in 0.1 steps, 2.5×, 3×; `edits.speed`). Click the clip on the timeline (inspector) or right-click it (Speed menu). Zoom times are stored in recording time, so zooms stay on the moments they frame. The camera/cursor are planned on the sped-up timeline (events × 1/speed), so lead-in, hold, merge gap, springs, ripple life and the shutter are all in *output* seconds: automatic zooms re-time (and merge more) as speed rises instead of becoming frantic. The ruler and transport timecodes show output time.
 - Added to M2 at the user's request: **Copy Video to Clipboard** renders to `<project>/exports/<name>.mp4` and puts the file on the pasteboard (as Finder does). An unchanged project reuses the last export.
 
+## Implementation notes (M3)
+
+- Recording sources are toggled in the toolbar (system audio on by default; mic and camera off, with device menus). Mic/camera ask for permission when turned on.
+- **System audio**: ScreenCaptureKit on the same stream as the screen, `excludesCurrentProcessAudio`. **Mic / webcam**: AVCaptureSession; sample times are converted from the session's `synchronizationClock` to the host clock.
+- Audio is stored as 48 kHz stereo 16-bit CAF (`system-audio.caf`, `mic.caf`), each buffer **placed by its timestamp** (gaps → silence, overlaps trimmed, ≤ 10 ms tolerance), so device clock drift and dropouts can't accumulate. The webcam is H.264 `webcam.mov` with its real frame times. `manifest.audio` / `manifest.webcam` give each file's start on the recording timeline.
+- Preview plays an AVComposition (screen + audio) at the clip speed with the spectral time-pitch algorithm; the webcam is a second player started at the same host time. Export reads the trimmed, time-scaled mix with `AVAssetReaderAudioMixOutput` (pitch kept) into AAC 48 kHz.
+- Volumes are per project (`edits.volumes`), undoable. Webcam look (position, shape, size, mirror, shrink while zoomed) is in `RenderSettings`; the shader draws it last as an SDF bubble with a shadow.
+- `glide-sync make` / `analyze` is the A/V sync test (a flash+beep video instead of a clap: it also measures system audio and the webcam). Checked on synthetic data: export at 1× is sample-exact; at 2× beep onsets land within ~10 ms (time-stretch smear, < 1 frame).
+
 ## 0. Goal & philosophy
 
 A Screen Studio–quality recorder for macOS. Quality beats feature count.

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import GlideCore
 
@@ -86,12 +87,16 @@ do {
         let outDir = URL(fileURLWithPath: value("--out-dir") ?? ".")
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
         let source = PlayerFrameSource(url: project.screenURL)
-        let renderer = try await Renderer(project: project, settings: settings, source: source)
+        let cam = try await ProjectAudio.webcamAsset(project: project).map { PlayerFrameSource(item: AVPlayerItem(asset: $0)) }
+        let renderer = try await Renderer(project: project, settings: settings, source: source, webcamSource: cam)
         let pb = try PixelBufferImage.makeBGRA(width: settings.outputWidth, height: settings.outputHeight)
         for t in times {
             await withCheckedContinuation { c in source.seek(to: t) { c.resume() } }
+            if let cam { await withCheckedContinuation { c in cam.seek(to: t) { c.resume() } } }
             var waited = 0
-            while !source.hasNewFrame(at: t) && waited < 300 { try await Task.sleep(nanoseconds: 10_000_000); waited += 1 }
+            while (!source.hasNewFrame(at: t) || !(cam?.hasNewFrame(at: t) ?? true)) && waited < 300 {
+                try await Task.sleep(nanoseconds: 10_000_000); waited += 1
+            }
             let stats = try renderer.render(time: t, into: pb)
             let url = outDir.appendingPathComponent(String(format: "preview_%06.3f.png", t))
             guard let img = PixelBufferImage.cgImage(from: pb) else { fail("readback failed") }

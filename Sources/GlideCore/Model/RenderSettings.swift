@@ -51,6 +51,20 @@ public struct RenderSettings: Codable, Equatable {
     public var background = "candy"
     public var backgroundImagePath: String? = nil
 
+    // MARK: Webcam overlay
+    public var showWebcam = true
+    /// "topLeft" | "topRight" | "bottomLeft" | "bottomRight"
+    public var webcamPosition = "bottomRight"
+    /// "circle" | "square" (rounded) | "landscape" (16:9, rounded)
+    public var webcamShape = "circle"
+    /// Bubble height as a fraction of the canvas's shorter side.
+    public var webcamSize = 0.24
+    /// Gap to the canvas edge, as a fraction of the shorter side.
+    public var webcamMargin = 0.035
+    public var webcamMirror = true
+    /// Shrink the bubble (down to 65 %) while the screen is zoomed in, so it hides less of it.
+    public var webcamShrinkOnZoom = true
+
     // MARK: Motion blur
     public var motionBlur = true
     /// Upper bound; the renderer picks 1…blurSamples per frame so sub-samples are ≤ ~0.75 px apart.
