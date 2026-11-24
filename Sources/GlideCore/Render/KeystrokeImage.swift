@@ -49,16 +49,16 @@ enum KeystrokeImage {
         static let light = Palette(
             faceTop: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1),
             faceBottom: CGColor(srgbRed: 0.93, green: 0.93, blue: 0.945, alpha: 1),
-            skirt: CGColor(srgbRed: 0.74, green: 0.74, blue: 0.77, alpha: 1),
-            rim: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.14),
+            skirt: CGColor(srgbRed: 0.8, green: 0.8, blue: 0.83, alpha: 1),
+            rim: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.07),
             highlight: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.9),
             legend: CGColor(srgbRed: 0.24, green: 0.24, blue: 0.27, alpha: 1),
             shadow: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.16))
         static let dark = Palette(
             faceTop: CGColor(srgbRed: 0.27, green: 0.27, blue: 0.29, alpha: 1),
             faceBottom: CGColor(srgbRed: 0.2, green: 0.2, blue: 0.22, alpha: 1),
-            skirt: CGColor(srgbRed: 0.09, green: 0.09, blue: 0.1, alpha: 1),
-            rim: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.5),
+            skirt: CGColor(srgbRed: 0.15, green: 0.15, blue: 0.165, alpha: 1),
+            rim: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.06),
             highlight: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14),
             legend: CGColor(srgbRed: 0.93, green: 0.93, blue: 0.95, alpha: 1),
             shadow: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.22))
@@ -135,9 +135,9 @@ enum KeystrokeImage {
         ctx.restoreGState()
 
         // Face: inset from the sides a little, sitting on the skirt.
-        let inset = max(1, rect.height * 0.02)
-        let face = CGRect(x: rect.minX + inset, y: rect.minY + skirtH, width: rect.width - 2 * inset, height: rect.height - skirtH - inset)
-        let facePath = CGPath(roundedRect: face, cornerWidth: r * 0.9, cornerHeight: r * 0.9, transform: nil)
+        // Face covers the key except a strip along the bottom, where the skirt shows (like a real key).
+        let face = CGRect(x: rect.minX, y: rect.minY + skirtH, width: rect.width, height: rect.height - skirtH)
+        let facePath = CGPath(roundedRect: face, cornerWidth: r, cornerHeight: r, transform: nil)
         ctx.saveGState()
         ctx.addPath(facePath)
         ctx.clip()
@@ -156,9 +156,10 @@ enum KeystrokeImage {
         ctx.addLine(to: CGPoint(x: face.maxX - r, y: face.maxY - 0.5))
         ctx.strokePath()
         ctx.restoreGState()
+        // Barely-there outline so the key stays defined on similar backgrounds.
         ctx.addPath(keyPath)
         ctx.setStrokeColor(pal.rim)
-        ctx.setLineWidth(max(0.75, fs * 0.04))
+        ctx.setLineWidth(max(0.5, fs * 0.03))
         ctx.strokePath()
 
         // Legends.
