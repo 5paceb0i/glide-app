@@ -378,7 +378,7 @@ struct ExportSheet: View {
                 }
             }
 
-            VStack(spacing: 16) {
+            VStack(spacing: 12) {
                 Rectangle().fill(Theme.border).frame(height: 1)
                     .padding(.horizontal, -22)
                 HStack(spacing: 8) {
@@ -400,9 +400,9 @@ struct ExportSheet: View {
                         .keyboardShortcut(.defaultAction)
                 }
             }
-            .padding(.top, 4)
         }
-        .padding(22)
+        .padding([.horizontal, .top], 22)
+        .padding(.bottom, 12)
         .frame(width: 500)
         .background(Theme.surface)
         // No keyboard focus ring on the option tiles (selection is shown by the accent border).
