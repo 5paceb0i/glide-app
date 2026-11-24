@@ -114,36 +114,76 @@ public struct RenderSettings: Codable, Equatable {
     }
 }
 
+/// A grainy mesh-gradient background: soft radial glows of colour over a base, plus film grain.
+/// Colours are sRGB; blob positions are fractions of the canvas (x across, y down), radii are
+/// fractions of the canvas height.
 public struct BackgroundPreset {
+    public struct Blob {
+        public let color: (Double, Double, Double)
+        public let x: Double
+        public let y: Double
+        public let radius: Double
+        public let strength: Double
+        public init(_ color: (Double, Double, Double), _ x: Double, _ y: Double, _ radius: Double, _ strength: Double = 1) {
+            self.color = color; self.x = x; self.y = y; self.radius = radius; self.strength = strength
+        }
+    }
+
     public let name: String
-    /// sRGB colors, top-left → bottom-right.
-    public let from: (Double, Double, Double)
-    public let to: (Double, Double, Double)
+    public let base: (Double, Double, Double)
+    public let blobs: [Blob]   // at most 4
+    /// Grain amplitude (sRGB units, ±).
+    public let grain: Double
+
+    public init(name: String, base: (Double, Double, Double), blobs: [Blob], grain: Double = 0.1) {
+        self.name = name; self.base = base; self.blobs = Array(blobs.prefix(4)); self.grain = grain
+    }
+
+    private static func c(_ hex: UInt32) -> (Double, Double, Double) {
+        (Double((hex >> 16) & 0xFF) / 255, Double((hex >> 8) & 0xFF) / 255, Double(hex & 0xFF) / 255)
+    }
 
     public static let all: [BackgroundPreset] = [
-        BackgroundPreset(name: "candy", from: (0.988, 0.361, 0.490), to: (0.416, 0.510, 0.984)),
-        BackgroundPreset(name: "ocean", from: (0.180, 0.192, 0.573), to: (0.106, 0.808, 0.890)),
-        BackgroundPreset(name: "sunset", from: (1.000, 0.494, 0.373), to: (0.996, 0.706, 0.482)),
-        BackgroundPreset(name: "midnight", from: (0.059, 0.125, 0.153), to: (0.173, 0.325, 0.392)),
-        BackgroundPreset(name: "forest", from: (0.075, 0.306, 0.369), to: (0.443, 0.698, 0.502)),
-        BackgroundPreset(name: "graphite", from: (0.16, 0.16, 0.17), to: (0.10, 0.10, 0.11)),
-        BackgroundPreset(name: "paper", from: (0.96, 0.95, 0.93), to: (0.88, 0.87, 0.85)),
-        BackgroundPreset(name: "aurora", from: (0.000, 0.812, 0.639), to: (0.212, 0.231, 0.878)),
-        BackgroundPreset(name: "peach", from: (1.000, 0.855, 0.725), to: (0.988, 0.459, 0.565)),
-        BackgroundPreset(name: "lavender", from: (0.761, 0.690, 0.996), to: (0.443, 0.380, 0.910)),
-        BackgroundPreset(name: "mint", from: (0.741, 0.973, 0.835), to: (0.208, 0.725, 0.596)),
-        BackgroundPreset(name: "flamingo", from: (0.996, 0.427, 0.596), to: (0.729, 0.235, 0.875)),
-        BackgroundPreset(name: "citrus", from: (0.996, 0.886, 0.369), to: (0.988, 0.533, 0.208)),
-        BackgroundPreset(name: "sky", from: (0.537, 0.820, 0.996), to: (0.247, 0.420, 0.945)),
-        BackgroundPreset(name: "berry", from: (0.471, 0.110, 0.420), to: (0.957, 0.329, 0.471)),
-        BackgroundPreset(name: "dusk", from: (0.153, 0.118, 0.345), to: (0.871, 0.388, 0.443)),
-        BackgroundPreset(name: "deep sea", from: (0.016, 0.110, 0.231), to: (0.067, 0.427, 0.557)),
-        BackgroundPreset(name: "ember", from: (0.149, 0.051, 0.051), to: (0.851, 0.263, 0.149)),
-        BackgroundPreset(name: "lime", from: (0.831, 0.988, 0.475), to: (0.227, 0.776, 0.443)),
-        BackgroundPreset(name: "steel", from: (0.553, 0.604, 0.678), to: (0.235, 0.267, 0.322)),
-        BackgroundPreset(name: "rose gold", from: (0.957, 0.808, 0.773), to: (0.749, 0.506, 0.486)),
-        BackgroundPreset(name: "neon", from: (0.000, 0.898, 1.000), to: (0.851, 0.000, 1.000)),
-        BackgroundPreset(name: "charcoal", from: (0.231, 0.239, 0.267), to: (0.039, 0.043, 0.051)),
+        BackgroundPreset(name: "candy", base: c(0x2A0F3D), blobs: [
+            Blob(c(0xFF4F7B), 0.15, 0.2, 0.75), Blob(c(0x6A5BFF), 0.85, 0.75, 0.8), Blob(c(0xFF9A5C), 0.55, 1.05, 0.45, 0.8)]),
+        BackgroundPreset(name: "ember", base: c(0x0B0503), blobs: [
+            Blob(c(0xE0A04A), 0.12, 0.22, 0.5), Blob(c(0xC2421A), 0.28, 0.75, 0.55), Blob(c(0x5A1206), 0.75, 0.45, 0.7, 0.9)], grain: 0.13),
+        BackgroundPreset(name: "spring", base: c(0x8EDDB2), blobs: [
+            Blob(c(0xF0451E), 0.22, 0.55, 0.4), Blob(c(0x120807), 0.1, 0.28, 0.32, 0.9), Blob(c(0xF59B3A), 0.38, 0.62, 0.22, 0.8)], grain: 0.12),
+        BackgroundPreset(name: "aurora", base: c(0x04060F), blobs: [
+            Blob(c(0x16C98C), 0.25, 0.3, 0.6), Blob(c(0x7A35E8), 0.78, 0.6, 0.65), Blob(c(0x1F4FE0), 0.5, 1.0, 0.5, 0.9)]),
+        BackgroundPreset(name: "peach", base: c(0xFAD9C1), blobs: [
+            Blob(c(0xF7637F), 0.85, 0.15, 0.6), Blob(c(0xFFA14D), 0.15, 0.85, 0.6), Blob(c(0xB9A3FF), 0.6, 0.95, 0.4, 0.7)], grain: 0.08),
+        BackgroundPreset(name: "ocean", base: c(0x020C1F), blobs: [
+            Blob(c(0x0E9FB3), 0.2, 0.3, 0.6), Blob(c(0x2547E6), 0.82, 0.7, 0.65), Blob(c(0x5EF0E0), 0.35, 0.05, 0.3, 0.6)]),
+        BackgroundPreset(name: "violet", base: c(0x140426), blobs: [
+            Blob(c(0xD934A8), 0.82, 0.25, 0.6), Blob(c(0x4D33F2), 0.18, 0.72, 0.65), Blob(c(0xFF9A80), 0.55, 1.0, 0.35, 0.7)]),
+        BackgroundPreset(name: "sunrise", base: c(0x1D0B33), blobs: [
+            Blob(c(0xFF7A33), 0.5, 1.05, 0.7), Blob(c(0xF04C80), 0.15, 0.6, 0.5), Blob(c(0xFFD966), 0.5, 1.1, 0.35, 0.9)]),
+        BackgroundPreset(name: "forest", base: c(0x05140E), blobs: [
+            Blob(c(0x2E9958), 0.2, 0.35, 0.6), Blob(c(0xA6D94D), 0.8, 0.8, 0.45, 0.8), Blob(c(0x1A7A7A), 0.75, 0.15, 0.5, 0.8)]),
+        BackgroundPreset(name: "midnight", base: c(0x030308), blobs: [
+            Blob(c(0x3357F2), 0.85, 0.15, 0.6), Blob(c(0x7A2EC2), 0.12, 0.88, 0.6, 0.9)], grain: 0.1),
+        BackgroundPreset(name: "rose", base: c(0x24060E), blobs: [
+            Blob(c(0xF26680), 0.25, 0.35, 0.6), Blob(c(0xF2B366), 0.8, 0.75, 0.5, 0.9), Blob(c(0x8C1A40), 0.85, 0.1, 0.4, 0.8)]),
+        BackgroundPreset(name: "ice", base: c(0xDCEBF7), blobs: [
+            Blob(c(0x739EFF), 0.2, 0.25, 0.55), Blob(c(0xC2A6FF), 0.85, 0.7, 0.55), Blob(c(0x8CEBD4), 0.5, 1.0, 0.4, 0.7)], grain: 0.07),
+        BackgroundPreset(name: "lava", base: c(0x060000), blobs: [
+            Blob(c(0xE6200D), 0.3, 0.7, 0.55), Blob(c(0xFF7A0D), 0.7, 0.3, 0.45), Blob(c(0xFFC233), 0.5, 0.5, 0.2, 0.6)], grain: 0.13),
+        BackgroundPreset(name: "lagoon", base: c(0x06222B), blobs: [
+            Blob(c(0x2CE0C4), 0.75, 0.3, 0.55), Blob(c(0xF2D16B), 0.2, 0.85, 0.45, 0.8), Blob(c(0x1A6BD9), 0.15, 0.15, 0.45, 0.8)]),
+        BackgroundPreset(name: "berry", base: c(0x1A0418), blobs: [
+            Blob(c(0xB3267A), 0.3, 0.3, 0.6), Blob(c(0xF2557A), 0.8, 0.8, 0.5), Blob(c(0x5C2ECC), 0.85, 0.15, 0.45, 0.8)]),
+        BackgroundPreset(name: "citrus", base: c(0xFFE07A), blobs: [
+            Blob(c(0xFF8A1F), 0.2, 0.8, 0.6), Blob(c(0xFFF5C2), 0.8, 0.2, 0.5), Blob(c(0xF2552E), 0.1, 0.95, 0.35, 0.7)], grain: 0.08),
+        BackgroundPreset(name: "sand", base: c(0xE8D9C4), blobs: [
+            Blob(c(0xC99A6B), 0.2, 0.8, 0.6), Blob(c(0xF5EBDD), 0.75, 0.25, 0.55), Blob(c(0xA86B4D), 0.9, 0.95, 0.35, 0.6)], grain: 0.09),
+        BackgroundPreset(name: "graphite", base: c(0x111114), blobs: [
+            Blob(c(0x3A3A44), 0.25, 0.2, 0.7), Blob(c(0x23232A), 0.8, 0.85, 0.6)], grain: 0.09),
+        BackgroundPreset(name: "paper", base: c(0xEFEBE4), blobs: [
+            Blob(c(0xFFFFFF), 0.3, 0.25, 0.7, 0.8), Blob(c(0xD9D2C7), 0.8, 0.85, 0.6, 0.8)], grain: 0.06),
+        BackgroundPreset(name: "neon", base: c(0x05010F), blobs: [
+            Blob(c(0x00E5FF), 0.15, 0.25, 0.45), Blob(c(0xD900FF), 0.85, 0.75, 0.5), Blob(c(0x3D5AFE), 0.55, 0.5, 0.3, 0.7)]),
     ]
 
     public static func named(_ name: String) -> BackgroundPreset {

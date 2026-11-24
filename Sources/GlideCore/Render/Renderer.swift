@@ -34,8 +34,10 @@ private struct Uniforms {
     var canvas = SIMD4<Float>.zero
     var content = SIMD4<Float>.zero
     var look = SIMD4<Float>.zero
-    var bgFrom = SIMD4<Float>.zero
-    var bgTo = SIMD4<Float>.zero
+    var bgBase = SIMD4<Float>.zero
+    var bgInfo = SIMD4<Float>.zero
+    var bgBlob: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero)
+    var bgBlobColor: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero)
     var bgXform = SIMD4<Float>.zero
     var src = SIMD4<Float>.zero
     var cursorInfo = SIMD4<Float>.zero
@@ -365,8 +367,15 @@ public final class Renderer {
                        Float(settings.shadowRadius * ls * 0.3))
         let preset = BackgroundPreset.named(settings.background)
         let bg = settings.background == "image" ? bgImage?.texture : nil
-        u.bgFrom = SIMD4(Float(preset.from.0), Float(preset.from.1), Float(preset.from.2), bg != nil ? 1 : 0)
-        u.bgTo = SIMD4(Float(preset.to.0), Float(preset.to.1), Float(preset.to.2), 0)
+        u.bgBase = SIMD4(Float(preset.base.0), Float(preset.base.1), Float(preset.base.2), bg != nil ? 1 : 0)
+        u.bgInfo = SIMD4(Float(preset.blobs.count), Float(preset.grain), Float(ls), 0)
+        var blobs = [SIMD4<Float>](repeating: .zero, count: 4), colors = [SIMD4<Float>](repeating: .zero, count: 4)
+        for (i, b) in preset.blobs.enumerated() {
+            blobs[i] = SIMD4(Float(b.x), Float(b.y), Float(b.radius), 0)
+            colors[i] = SIMD4(Float(b.color.0), Float(b.color.1), Float(b.color.2), Float(b.strength))
+        }
+        u.bgBlob = (blobs[0], blobs[1], blobs[2], blobs[3])
+        u.bgBlobColor = (colors[0], colors[1], colors[2], colors[3])
         if let bg {
             // uv = p * xy + zw, covering the canvas.
             let ia = Double(bg.width) / Double(bg.height), ca = W / H
@@ -436,13 +445,12 @@ public final class Renderer {
             }
             if let tex = keyTextures[cacheKey] {
                 let w = Double(tex.width) * st.scale, h = Double(tex.height) * st.scale
-                // Inside the recording's frame, near its bottom (or top) edge. The texture includes
+                // Centred near the bottom (or top) edge of the whole canvas. The texture includes
                 // shadow padding of 0.9 × font size around the pill.
-                let inset = 0.9 * fontPx - 0.045 * layout.contentHeight
+                let edge = 0.035 * min(W, H) - 0.9 * fontPx
                 let half = Double(tex.height) / 2
-                let cy = settings.keystrokePosition == "top" ? layout.contentY - inset + half
-                                                              : layout.contentY + layout.contentHeight + inset - half
-                let cx = layout.contentX + layout.contentWidth / 2
+                let cy = settings.keystrokePosition == "top" ? edge + half : H - edge - half
+                let cx = W / 2
                 u.keyRect = SIMD4(Float(cx - w / 2), Float(cy - h / 2), Float(w), Float(h))
                 u.keyInfo = SIMD4(1, Float(st.alpha), 0, 0)
                 keyTex = tex

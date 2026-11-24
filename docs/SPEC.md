@@ -35,7 +35,7 @@
 - **Screen encoding** is constant quality (HEVC, `AVVideoQualityKey` 0.85) instead of a bitrate: with variable frame rate a bitrate target is spread over the expected frame rate, so the few frames a static window produces were starved (1× terminal text smeared at ~0.5 Mbit/s).
 - **Upscale sharpening**: when the source is enlarged (zoom, or a 1× non-Retina source), the shader adds contrast-adaptive sharpening scaled by the enlargement (`sharpenUpscaled`, default 0.8).
 - **Keystroke overlay** (Keys tab): key presses are labelled at record time only for shortcuts (⌘/⌃/⌥ combinations, layout-aware base key) and named keys (↩ ⌫ ⎋ ⇥ arrows, F-keys); plain typing is never stored. The renderer shows the latest label as keycaps in a pill near the bottom (or top) of the recording's frame: pops in, holds 1.1 s of output time after the last press, fades out; repeats count up ("⌘Z ×3"), a new key replaces the pill instantly. Options: shortcuts only / also named keys, position, dark/light, size.
-- **Backgrounds**: 23 gradient presets, picked from a swatch grid.
+- **Backgrounds**: 20 grainy mesh gradients (base colour + up to 4 gaussian glows blended in sRGB + static film grain at 1080p-pixel size), picked from a swatch grid. The keystroke pill is anchored to the canvas edge, not the recording.
 - **Display choice**: any display; nil target = the display under the pointer.
 
 ## 0. Goal & philosophy

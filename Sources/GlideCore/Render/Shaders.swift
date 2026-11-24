@@ -16,8 +16,10 @@ struct Uniforms {
     float4 canvas;      // w, h, frameIndex, unused
     float4 content;     // x, y, w, h (output px)
     float4 look;        // cornerRadius, shadowRadius, shadowOpacity, shadowOffsetY
-    float4 bgFrom;      // sRGB-encoded rgb, bgMode (0 gradient, 1 image)
-    float4 bgTo;        // sRGB-encoded rgb
+    float4 bgBase;      // sRGB base colour, bgMode (0 mesh gradient, 1 image)
+    float4 bgInfo;      // blob count, grain amplitude, look scale (output px per 1080p px)
+    float4 bgBlob[4];   // x, y (canvas fractions), radius (fraction of canvas height)
+    float4 bgBlobColor[4]; // sRGB rgb, strength
     float4 bgXform;     // image cover mapping: uv = p * xy + zw
     float4 src;         // srcW, srcH, maxMipLevel, sampleCount
     float4 cursorInfo;  // hasCursor, source corner radius (src px; window recordings), upscale sharpening 0…1, unused
@@ -150,11 +152,24 @@ fragment float4 glideFragment(VOut in [[stage_in]],
 
     // Background.
     float3 col;
-    if (u.bgFrom.w > 0.5) {
+    if (u.bgBase.w > 0.5) {
         col = bgTex.sample(mipSampler, p * u.bgXform.xy + u.bgXform.zw).rgb;
     } else {
-        float t = clamp((p.x / u.canvas.x) * 0.6 + (p.y / u.canvas.y) * 0.4, 0.0, 1.0);
-        col = srgbToLinear(mix(u.bgFrom.rgb, u.bgTo.rgb, t));
+        // Mesh gradient: soft gaussian glows over the base (blended in sRGB, like design tools),
+        // then static film grain at 1080p-pixel size so it looks the same at any output size.
+        float2 uv = float2(p.x / u.canvas.y, p.y / u.canvas.y); // height-normalised: round glows
+        float aspect = u.canvas.x / u.canvas.y;
+        float3 c = u.bgBase.rgb;
+        int nb = int(u.bgInfo.x);
+        for (int i = 0; i < nb; i++) {
+            float2 d = uv - float2(u.bgBlob[i].x * aspect, u.bgBlob[i].y);
+            float r = max(u.bgBlob[i].z, 1e-3);
+            float w = exp(-dot(d, d) / (r * r) * 2.2) * u.bgBlobColor[i].w;
+            c = mix(c, u.bgBlobColor[i].rgb, clamp(w, 0.0, 1.0));
+        }
+        float2 g = floor(p / max(u.bgInfo.z, 0.25));
+        float grain = (hash12(g) + hash12(g * 1.73 + 11.0) - 1.0) * u.bgInfo.y;
+        col = srgbToLinear(clamp(c + grain, 0.0, 1.0));
     }
 
     float3 bgCol = col;

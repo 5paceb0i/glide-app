@@ -225,7 +225,7 @@ private struct BackgroundSwatches: View {
     @Binding var selection: String
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
             ForEach(BackgroundPreset.all, id: \.name) { p in
                 Swatch(preset: p, selected: selection == p.name) {
                     withAnimation(Theme.hoverAnimation) { selection = p.name }
@@ -243,21 +243,46 @@ private struct Swatch: View {
 
     var body: some View {
         Button(action: action) {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(LinearGradient(colors: [color(preset.from), color(preset.to)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .aspectRatio(1.4, contentMode: .fit)
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent, lineWidth: 2).padding(-3).opacity(selected ? 1 : 0))
-                .scaleEffect(hovering && !selected ? 1.05 : 1)
-                .shadow(color: .black.opacity(hovering ? 0.25 : 0), radius: 5, y: 2)
+            MeshSwatch(preset: preset)
+                .aspectRatio(1.3, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent, lineWidth: 2).padding(-2.5).opacity(selected ? 1 : 0))
+                .scaleEffect(hovering && !selected ? 1.08 : 1)
+                .shadow(color: .black.opacity(hovering ? 0.3 : 0), radius: 4, y: 2)
         }
         .buttonStyle(.plain)
         .hoverState($hovering)
         .pointerCursor()
         .help(preset.name.capitalized)
     }
+}
 
-    private func color(_ c: (Double, Double, Double)) -> Color { Color(red: c.0, green: c.1, blue: c.2) }
+/// The preset drawn like the renderer does: base fill plus gaussian-like radial glows (no grain).
+private struct MeshSwatch: View {
+    let preset: BackgroundPreset
+
+    var body: some View {
+        Canvas { ctx, size in
+            func color(_ c: (Double, Double, Double), _ a: Double) -> Color { Color(red: c.0, green: c.1, blue: c.2).opacity(a) }
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(color(preset.base, 1)))
+            for b in preset.blobs {
+                // exp(-2.2 d²/r²) sampled at 0, .25, .5, .75, 1, 1.4 × r.
+                let s = b.strength, r = b.radius * size.height * 1.4
+                let stops: [Gradient.Stop] = [
+                    .init(color: color(b.color, s), location: 0),
+                    .init(color: color(b.color, s * 0.87), location: 0.18),
+                    .init(color: color(b.color, s * 0.58), location: 0.36),
+                    .init(color: color(b.color, s * 0.29), location: 0.54),
+                    .init(color: color(b.color, s * 0.11), location: 0.71),
+                    .init(color: color(b.color, 0), location: 1),
+                ]
+                let center = CGPoint(x: b.x * size.width, y: b.y * size.height)
+                ctx.fill(Path(CGRect(origin: .zero, size: size)),
+                         with: .radialGradient(Gradient(stops: stops), center: center, startRadius: 0, endRadius: r))
+            }
+        }
+    }
 }
 
 private struct CursorTab: View {
