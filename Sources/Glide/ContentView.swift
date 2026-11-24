@@ -16,6 +16,7 @@ struct ContentView: View {
                         MainPane()
                             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
                         SettingsPanel()
+                            .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 1) }
                             .frame(minWidth: 300, idealWidth: 330, maxWidth: 400)
                     }
                 }
