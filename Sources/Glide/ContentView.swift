@@ -13,14 +13,16 @@ struct ContentView: View {
                     MainPane()
                         .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
                     SettingsPanel()
-                        .frame(minWidth: 300, idealWidth: 320, maxWidth: 380)
+                        .frame(minWidth: 300, idealWidth: 330, maxWidth: 400)
                 }
             } else {
                 PermissionsView()
             }
         }
+        .tint(Theme.accent)
+        .background(Theme.surface)
         .background(WindowAccessor { model.attachMainWindow($0) })
-        .sheet(isPresented: $model.showExportSheet) { ExportSheet().environmentObject(model) }
+        .sheet(isPresented: $model.showExportSheet) { ExportSheet().environmentObject(model).tint(Theme.accent) }
         .onAppear {
             model.refreshPermissions()
             model.openMainWindowAction = { openWindow(id: "main") }
@@ -37,100 +39,188 @@ private struct MainPane: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-                .padding(12)
-            Divider()
+                .padding(.horizontal, 14)
+                .frame(height: 52)
+                .background(Theme.surface)
+            Divider().overlay(Theme.border)
             ZStack {
-                Color(nsColor: .underPageBackgroundColor)
+                Theme.canvas
                 if model.project != nil {
                     PreviewArea(preview: model.preview,
                                 aspect: Double(model.settings.outputWidth) / Double(model.settings.outputHeight))
                 } else {
-                    placeholder
+                    EmptyState()
                 }
                 if case .rendering(let p) = model.phase {
-                    VStack(spacing: 10) {
-                        ProgressView(value: p).frame(width: 260)
-                        Text("Rendering… \(Int(p * 100))%").font(.callout).foregroundStyle(.secondary)
-                        Button("Cancel") { model.cancelExport() }
-                            .keyboardShortcut(.cancelAction)
-                    }
-                    .padding(20)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    RenderProgress(progress: p)
+                        .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
             }
+            .animation(.easeOut(duration: 0.2), value: model.phase == .idle)
             if model.project != nil {
-                Divider()
-                TransportBar(preview: model.preview)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                EditorTimeline(preview: model.preview)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                Divider().overlay(Theme.border)
+                VStack(spacing: 8) {
+                    TransportBar(preview: model.preview)
+                    EditorTimeline(preview: model.preview)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Theme.surface)
             }
-            Divider()
+            Divider().overlay(Theme.border)
             statusBar
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .frame(height: 28)
+                .background(Theme.surface)
         }
     }
 
     private var toolbar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button {
                 if model.isRecording { Task { await model.stopRecording() } } else { model.showRecordingBar() }
             } label: {
                 Label(model.isRecording ? "Stop" : "New Recording",
-                      systemImage: model.isRecording ? "stop.circle.fill" : "record.circle")
-                    .frame(minWidth: 80)
+                      systemImage: model.isRecording ? "stop.fill" : "record.circle")
             }
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
-            .tint(model.isRecording ? .gray : .red)
+            .buttonStyle(GlideButtonStyle(kind: .record))
             .disabled(model.phase == .starting || model.phase == .saving)
-            .help("Choose what to record (⌘N)")
+            .help(model.isRecording ? "Stop recording (⌘⇧2)" : "Choose what to record (⌘N)")
 
-            Button("Open Project…") { model.openProject() }
+            Button { model.openProject() } label: { Label("Open", systemImage: "folder") }
+                .buttonStyle(GlideButtonStyle(kind: .ghost))
                 .disabled(model.isBusy)
+                .help("Open a .glide project (⌘O)")
 
             Spacer()
 
-            if model.project != nil {
-                Button { model.revealOutput() } label: { Label("Show in Finder", systemImage: "folder") }
+            if let p = model.project {
+                Text(p.url.deletingPathExtension().lastPathComponent)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.textMuted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 260)
+                Spacer()
+                Button { model.revealOutput() } label: { Image(systemName: "folder") }
+                    .buttonStyle(IconButtonStyle(size: 30))
+                    .help("Show in Finder")
                 ExportButtons()
             }
         }
     }
 
-    private var placeholder: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "rectangle.dashed.badge.record")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(.secondary)
-            Text("Click New Recording to choose a display or window to record.")
-                .foregroundStyle(.secondary)
-            Text("Stop with ⌘⇧2 or from the menu bar. Recordings are saved to ~/Movies/Glide.")
-                .font(.callout)
-                .foregroundStyle(.tertiary)
+    @ViewBuilder private var statusBar: some View {
+        HStack(spacing: 6) {
+            Circle().fill(statusColor).frame(width: 6, height: 6)
+            Group {
+                switch model.phase {
+                case .idle: Text("Ready")
+                case .starting: Text("Starting…")
+                case .recording: Text("Recording…")
+                case .saving: Text("Saving…")
+                case .rendering: Text("Rendering…")
+                case .ready: Text(model.lastRenderSummary ?? "Done")
+                case .failed(let msg): Text(msg).foregroundStyle(Theme.record)
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.middle)
+            Spacer()
         }
+        .font(.system(size: 11.5))
+        .foregroundStyle(Theme.textMuted)
     }
 
-    @ViewBuilder private var statusBar: some View {
-        HStack {
-            switch model.phase {
-            case .idle: Text("Ready")
-            case .starting: Text("Starting…")
-            case .recording: Text("Recording…")
-            case .saving: Text("Saving…")
-            case .rendering: Text("Rendering…")
-            case .ready: Text(model.lastRenderSummary ?? "Done")
-            case .failed(let msg): Text(msg).foregroundStyle(.red)
+    private var statusColor: Color {
+        switch model.phase {
+        case .failed: return Theme.record
+        case .recording: return Theme.record
+        case .rendering, .saving, .starting: return .orange
+        case .ready: return .green
+        case .idle: return Theme.textMuted.opacity(0.6)
+        }
+    }
+}
+
+/// Shown when no project is open.
+private struct EmptyState: View {
+    @EnvironmentObject var model: AppModel
+    @State private var appeared = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(LinearGradient(colors: [Theme.accent.opacity(0.35), Theme.record.opacity(0.25)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 84, height: 84)
+                    .blur(radius: 0.5)
+                Image(systemName: "record.circle")
+                    .font(.system(size: 36, weight: .light))
+                    .foregroundStyle(.white)
             }
-            Spacer()
-            if let p = model.project {
-                Text(p.url.lastPathComponent).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            .scaleEffect(appeared ? 1 : 0.9)
+            VStack(spacing: 6) {
+                Text("Record something great")
+                    .font(.system(size: 20, weight: .semibold))
+                Text("Pick a display or a window. Glide adds smooth zooms, a polished cursor and motion blur for you.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.textMuted)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 380)
+            }
+            HStack(spacing: 10) {
+                Button { model.showRecordingBar() } label: { Label("New Recording", systemImage: "record.circle") }
+                    .buttonStyle(GlideButtonStyle(kind: .record, size: .large))
+                Button { model.openProject() } label: { Label("Open Project…", systemImage: "folder") }
+                    .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
+            }
+            .padding(.top, 4)
+            Text("⌘N to record · ⌘⇧2 to stop · saved to ~/Movies/Glide")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textMuted.opacity(0.8))
+        }
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 8)
+        .onAppear { withAnimation(.easeOut(duration: 0.35)) { appeared = true } }
+    }
+}
+
+private struct RenderProgress: View {
+    @EnvironmentObject var model: AppModel
+    let progress: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Exporting").font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Text("\(Int(progress * 100))%").font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Theme.textMuted)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.hover)
+                    Capsule()
+                        .fill(LinearGradient(colors: [Theme.accent, Theme.zoom], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(geo.size.width * progress, 6))
+                        .animation(.easeOut(duration: 0.25), value: progress)
+                }
+            }
+            .frame(height: 6)
+            HStack {
+                Spacer()
+                Button("Cancel") { model.cancelExport() }
+                    .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                    .keyboardShortcut(.cancelAction)
             }
         }
-        .font(.callout)
+        .padding(18)
+        .frame(width: 320)
+        .background(RoundedRectangle(cornerRadius: 14).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border))
+        .shadow(color: .black.opacity(0.3), radius: 20, y: 8)
     }
 }
 
@@ -142,40 +232,55 @@ private struct PreviewArea: View {
         ZStack {
             PreviewView(controller: preview)
                 .aspectRatio(aspect, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .shadow(color: .black.opacity(0.35), radius: 18, y: 6)
                 .opacity(preview.isLoaded ? 1 : 0)
+                .animation(.easeOut(duration: 0.25), value: preview.isLoaded)
             if let err = preview.loadError {
-                Text(err).foregroundStyle(.red).padding()
+                Text(err).foregroundStyle(Theme.record).padding()
             } else if !preview.isLoaded {
-                ProgressView()
+                ProgressView().controlSize(.small)
             }
         }
-        .padding(16)
+        .padding(24)
     }
 }
 
 struct TransportBar: View {
     @ObservedObject var preview: PreviewController
+    @State private var hoveringPlay = false
 
     var body: some View {
         HStack(spacing: 12) {
             Button { preview.togglePlay() } label: {
-                Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill").frame(width: 18)
+                Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Theme.accent.opacity(hoveringPlay ? 0.88 : 1)))
+                    .shadow(color: Theme.accent.opacity(hoveringPlay ? 0.45 : 0.2), radius: hoveringPlay ? 8 : 4, y: 2)
+                    .scaleEffect(hoveringPlay ? 1.05 : 1)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .hoverState($hoveringPlay)
+            .pointerCursor()
             .keyboardShortcut(.space, modifiers: [])
             .disabled(!preview.isLoaded)
+            .help(preview.isPlaying ? "Pause (Space)" : "Play (Space)")
 
-            Text(timecode(preview.outputTime))
-                .monospacedDigit()
-                .frame(width: 70, alignment: .trailing)
+            HStack(spacing: 4) {
+                Text(timecode(preview.outputTime)).foregroundStyle(.primary)
+                Text("/").foregroundStyle(Theme.textMuted.opacity(0.6))
+                Text(timecode(preview.outputDuration)).foregroundStyle(Theme.textMuted)
+            }
+            .font(.system(size: 12, weight: .medium).monospacedDigit())
 
             Slider(value: Binding(get: { preview.currentTime }, set: { preview.seek(to: $0) }),
                    in: preview.range.start...max(preview.range.end, preview.range.start + 0.01))
+                .controlSize(.small)
+                .pointerCursor()
                 .disabled(!preview.isLoaded)
-
-            Text(timecode(preview.outputDuration))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 70, alignment: .leading)
         }
     }
 }
@@ -195,11 +300,12 @@ struct ExportButtons: View {
     }
 
     var body: some View {
-        Button { model.export(to: .clipboard) } label: { Label("Copy Video", systemImage: "doc.on.clipboard") }
+        Button { model.export(to: .clipboard) } label: { Label("Copy", systemImage: "doc.on.clipboard") }
+            .buttonStyle(GlideButtonStyle(kind: .secondary))
             .help("Render and copy the video to the clipboard (⇧⌘C)")
             .disabled(disabled)
-        Button { model.showExportSheet = true } label: { Label("Export…", systemImage: "square.and.arrow.up") }
-            .buttonStyle(.borderedProminent)
+        Button { model.showExportSheet = true } label: { Label("Export", systemImage: "square.and.arrow.up") }
+            .buttonStyle(GlideButtonStyle(kind: .primary))
             .help("Choose the output size and format, then export (⌘E)")
             .disabled(disabled)
     }
@@ -210,62 +316,120 @@ struct ExportSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
+    private static let sizes: [(id: String, title: String, detail: String, w: Int, h: Int)] = [
+        ("1080p", "1080p", "1920 × 1080", 1920, 1080),
+        ("1440p", "1440p", "2560 × 1440", 2560, 1440),
+        ("4k", "4K", "3840 × 2160", 3840, 2160),
+        ("vertical", "Vertical", "1080 × 1920", 1080, 1920),
+    ]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Export").font(.title3.weight(.semibold)).padding([.horizontal, .top], 20)
-            Form {
-                Picker("Size", selection: outputPreset) {
-                    Text("1080p  (1920 × 1080)").tag("1080p")
-                    Text("1440p  (2560 × 1440)").tag("1440p")
-                    Text("4K  (3840 × 2160)").tag("4k")
-                    Text("Vertical  (1080 × 1920)").tag("vertical")
-                }
-                Picker("Frame rate", selection: $model.settings.fps) {
-                    Text("30 fps").tag(30.0)
-                    Text("60 fps").tag(60.0)
-                }
-                Picker("Format", selection: $model.settings.codec) {
-                    Text("H.264 (most compatible)").tag("h264")
-                    Text("HEVC (smaller files)").tag("hevc")
-                }
-                LabeledContent("Length") {
-                    Text(timecode(model.preview.outputDuration)).monospacedDigit()
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 10) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Theme.accentSoft))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Export video").font(.system(size: 15, weight: .semibold))
+                    Text("Length \(timecode(model.preview.outputDuration))")
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(Theme.textMuted)
                 }
             }
-            .formStyle(.grouped)
-            HStack {
+
+            VStack(alignment: .leading, spacing: 8) {
+                SheetLabel("Resolution")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                    ForEach(Self.sizes, id: \.id) { s in
+                        OptionTile(title: s.title, detail: s.detail,
+                                   selected: model.settings.outputWidth == s.w && model.settings.outputHeight == s.h) {
+                            model.settings.outputWidth = s.w
+                            model.settings.outputHeight = s.h
+                        }
+                    }
+                }
+            }
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    SheetLabel("Frame rate")
+                    HStack(spacing: 8) {
+                        OptionTile(title: "30 fps", detail: nil, selected: model.settings.fps == 30) { model.settings.fps = 30 }
+                        OptionTile(title: "60 fps", detail: nil, selected: model.settings.fps == 60) { model.settings.fps = 60 }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    SheetLabel("Format")
+                    HStack(spacing: 8) {
+                        OptionTile(title: "H.264", detail: "Compatible", selected: model.settings.codec == "h264") { model.settings.codec = "h264" }
+                        OptionTile(title: "HEVC", detail: "Smaller", selected: model.settings.codec == "hevc") { model.settings.codec = "hevc" }
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(GlideButtonStyle(kind: .ghost))
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button {
                     dismiss()
                     model.export(to: .clipboard)
                 } label: { Label("Copy to Clipboard", systemImage: "doc.on.clipboard") }
+                    .buttonStyle(GlideButtonStyle(kind: .secondary))
                 Button {
                     dismiss()
                     // Let the sheet close before the save panel opens.
                     DispatchQueue.main.async { model.chooseExportFile() }
                 } label: { Label("Export…", systemImage: "square.and.arrow.up") }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(GlideButtonStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
             }
-            .padding(20)
         }
-        .frame(width: 440)
+        .padding(22)
+        .frame(width: 500)
+        .background(Theme.surface)
     }
+}
 
-    private var outputPreset: Binding<String> {
-        Binding {
-            switch (model.settings.outputWidth, model.settings.outputHeight) {
-            case (2560, 1440): return "1440p"
-            case (3840, 2160): return "4k"
-            case (1080, 1920): return "vertical"
-            default: return "1080p"
+private struct SheetLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 10.5, weight: .semibold))
+            .tracking(0.6)
+            .foregroundStyle(Theme.textMuted)
+    }
+}
+
+/// Selectable option card (export dialog).
+private struct OptionTile: View {
+    let title: String
+    let detail: String?
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            withAnimation(Theme.hoverAnimation) { action() }
+        } label: {
+            VStack(spacing: 2) {
+                Text(title).font(.system(size: 12.5, weight: .semibold))
+                if let detail {
+                    Text(detail).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Theme.textMuted)
+                }
             }
-        } set: { v in
-            let size: (Int, Int) = ["1440p": (2560, 1440), "4k": (3840, 2160), "vertical": (1080, 1920)][v] ?? (1920, 1080)
-            model.settings.outputWidth = size.0
-            model.settings.outputHeight = size.1
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Theme.accentSoft : hovering ? Theme.hover : Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? Theme.accent : Theme.border, lineWidth: selected ? 1.5 : 1))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .hoverState($hovering)
+        .pointerCursor()
     }
 }

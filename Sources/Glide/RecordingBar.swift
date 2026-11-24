@@ -14,88 +14,162 @@ enum CaptureMode: String {
 /// Glide, so it is never in the recording.
 struct RecordingBar: View {
     @EnvironmentObject var model: AppModel
+    @Namespace private var modeNS
 
     var body: some View {
         VStack(spacing: 8) {
             if case .failed(let msg) = model.phase {
-                Text(msg)
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 520)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.record)
+                    Text(msg).font(.system(size: 12)).multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: 520)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.record.opacity(0.4)))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             HStack(spacing: 10) {
                 switch model.phase {
                 case .recording: recordingControls
-                case .saving:
-                    ProgressView().controlSize(.small)
-                    Text("Saving…").foregroundStyle(.secondary)
-                case .starting:
-                    ProgressView().controlSize(.small)
-                    Text("Starting…").foregroundStyle(.secondary)
+                case .saving: busy("Saving…")
+                case .starting: busy("Starting…")
                 default: setupControls
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.12)))
+            .padding(.horizontal, 10)
+            .frame(height: 54)
+            .background(RoundedRectangle(cornerRadius: 18).fill(.ultraThickMaterial))
+            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.surface.opacity(0.55)))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.1)))
+            .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
         }
-        .padding(12) // room for the shadow
+        .padding(16) // room for the shadow
         .fixedSize()
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.phase)
+    }
+
+    private func busy(_ text: String) -> some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textMuted)
+        }
+        .padding(.horizontal, 10)
     }
 
     @ViewBuilder private var setupControls: some View {
-        Picker("Record", selection: Binding(get: { model.captureMode }, set: { model.setCaptureMode($0) })) {
-            Label("Display", systemImage: "display").tag(CaptureMode.display)
-            Label("Window", systemImage: "macwindow").tag(CaptureMode.window)
+        // Display / Window switch with a sliding highlight.
+        HStack(spacing: 2) {
+            modeButton(.display, title: "Display", icon: "display")
+            modeButton(.window, title: "Window", icon: "macwindow")
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.large)
-        .fixedSize()
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 11).fill(Theme.pressed.opacity(0.7)))
         .help("Record a whole display, or one window")
+
         Text(model.captureMode == .display ? "Click Start Recording on a display" : "Hover a window, then click Start Recording")
-            .font(.callout)
-            .foregroundStyle(.secondary)
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.textMuted)
             .fixedSize()
-        Divider().frame(height: 22)
+            .id(model.captureMode)
+            .transition(.opacity)
+        BarDivider()
         RecordingSources()
-            .controlSize(.large)
-        Divider().frame(height: 22)
-        Button { model.hideRecordingBar() } label: {
-            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+        BarDivider()
+        Button { model.hideRecordingBar() } label: { Image(systemName: "xmark") }
+            .buttonStyle(IconButtonStyle(size: 30))
+            .keyboardShortcut(.cancelAction)
+            .help("Close (Esc)")
+    }
+
+    private func modeButton(_ mode: CaptureMode, title: String, icon: String) -> some View {
+        ModeButton(title: title, icon: icon, selected: model.captureMode == mode, ns: modeNS) {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.setCaptureMode(mode) }
         }
-        .buttonStyle(.borderless)
-        .keyboardShortcut(.cancelAction)
-        .help("Close (Esc)")
     }
 
     @ViewBuilder private var recordingControls: some View {
         Button {
             Task { await model.stopRecording() }
         } label: {
-            Label("Stop", systemImage: "stop.fill").frame(minWidth: 60)
+            Label("Stop", systemImage: "stop.fill")
         }
-        .controlSize(.large)
-        .buttonStyle(.borderedProminent)
-        .tint(.red)
+        .buttonStyle(GlideButtonStyle(kind: .record))
         .help("Stop recording (⌘⇧2)")
-        if let start = model.recordingStartedAt {
-            TimelineView(.periodic(from: start, by: 1)) { ctx in
-                let s = max(Int(ctx.date.timeIntervalSince(start)), 0)
-                Text(String(format: "%d:%02d", s / 60, s % 60))
-                    .monospacedDigit()
-                    .font(.system(size: 15, weight: .medium))
-                    .frame(minWidth: 44, alignment: .leading)
+        HStack(spacing: 8) {
+            PulsingDot()
+            if let start = model.recordingStartedAt {
+                TimelineView(.periodic(from: start, by: 1)) { ctx in
+                    let s = max(Int(ctx.date.timeIntervalSince(start)), 0)
+                    Text(String(format: "%d:%02d", s / 60, s % 60))
+                        .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                        .frame(minWidth: 44, alignment: .leading)
+                }
             }
         }
+        BarDivider()
         Label(model.recordingLabel, systemImage: model.recordingIsWindow ? "macwindow" : "display")
-            .foregroundStyle(.secondary)
+            .labelStyle(TightLabelStyle())
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.textMuted)
             .lineLimit(1)
             .frame(maxWidth: 220, alignment: .leading)
+            .padding(.trailing, 6)
+    }
+}
+
+private struct ModeButton: View {
+    let title: String
+    let icon: String
+    let selected: Bool
+    let ns: Namespace.ID
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .labelStyle(TightLabelStyle())
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(selected ? Color.white : hovering ? Color.primary : Theme.textMuted)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 8).fill(Theme.accent)
+                            .shadow(color: Theme.accent.opacity(0.4), radius: 4, y: 1)
+                            .matchedGeometryEffect(id: "mode", in: ns)
+                    } else if hovering {
+                        RoundedRectangle(cornerRadius: 8).fill(Theme.hover)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverState($hovering)
+        .pointerCursor()
+    }
+}
+
+private struct BarDivider: View {
+    var body: some View {
+        Rectangle().fill(Theme.border).frame(width: 1, height: 26)
+    }
+}
+
+/// Red recording dot that gently pulses.
+private struct PulsingDot: View {
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Theme.record.opacity(0.35)).frame(width: 16, height: 16).scaleEffect(pulse ? 1.15 : 0.6)
+                .opacity(pulse ? 0 : 1)
+            Circle().fill(Theme.record).frame(width: 9, height: 9)
+        }
+        .onAppear {
+            withAnimation(.easeOut(duration: 1.2).repeatForever(autoreverses: false)) { pulse = true }
+        }
     }
 }
 
@@ -267,8 +341,7 @@ private final class TargetOverlays {
             panel.state.detail = px.isEmpty ? "" : px + " px"
             panel.state.icon = Image(systemName: "display")
             panel.state.onStart = { [weak self] in self?.start(.display(id), name) }
-            panel.setFrame(screen.frame, display: true)
-            panel.orderFrontRegardless()
+            panel.present(at: screen.frame)
             displayPanels.append(panel)
         }
     }
@@ -304,8 +377,7 @@ private final class TargetOverlays {
         panel.state.onStart = { [weak self] in self?.start(.window(w.id), label) }
         // Clicking the overlay outside the button brings that app forward.
         panel.state.onBackground = { NSRunningApplication(processIdentifier: w.pid)?.activate() }
-        panel.setFrame(cocoaRect(w.frame), display: true)
-        panel.orderFrontRegardless()
+        panel.present(at: cocoaRect(w.frame))
     }
 
     /// True if one of Glide's own visible windows (the bar, an overlay we keep) is under `p`, except
@@ -410,18 +482,32 @@ private struct OverlayView: View {
 }
 
 /// Always solid red: the overlay panel never becomes key, and standard button styles draw
-/// themselves faded in inactive windows.
+/// themselves faded in inactive windows. Lifts on hover, presses in.
 private struct SolidRedButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
+        SolidRedBody(configuration: configuration)
+    }
+}
+
+private struct SolidRedBody: View {
+    let configuration: ButtonStyleConfiguration
+    @State private var hovering = false
+
+    var body: some View {
         configuration.label
             .foregroundStyle(.white)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 9)
-                .fill(Color(red: 0.92, green: 0.16, blue: 0.16).opacity(1))
-                .brightness(configuration.isPressed ? -0.12 : 0))
-            .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
-            .contentShape(RoundedRectangle(cornerRadius: 9))
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 10)
+                .fill(Theme.record)
+                .brightness(configuration.isPressed ? -0.12 : hovering ? 0.06 : 0))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.18)))
+            .shadow(color: Theme.record.opacity(hovering ? 0.6 : 0.35), radius: hovering ? 14 : 6, y: 3)
+            .scaleEffect(configuration.isPressed ? 0.96 : hovering ? 1.04 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .hoverState($hovering)
+            .animation(Theme.pressAnimation, value: configuration.isPressed)
+            .pointerCursor()
     }
 }
 
@@ -451,6 +537,25 @@ private final class OverlayPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    /// Fades in when it appears; glides to the new frame when it moves to another window.
+    func present(at rect: NSRect) {
+        if isVisible && alphaValue > 0.5 {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.14
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                animator().setFrame(rect, display: true)
+            }
+        } else {
+            setFrame(rect, display: true)
+            alphaValue = 0
+            orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.16
+                animator().alphaValue = 1
+            }
+        }
+    }
 }
 
 /// Hands the hosting NSWindow to `onWindow` once the view is in it.

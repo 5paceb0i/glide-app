@@ -7,36 +7,35 @@ struct SelectedZoomInspector: View {
     let seg: ZoomSegment
 
     var body: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text("Zoom level")
-                    Spacer()
-                    Text(String(format: "%.2f×", seg.scale)).monospacedDigit().foregroundStyle(.secondary)
-                }
-                Slider(value: Binding(get: { seg.scale }, set: { v in
-                    model.beginInteractive()
-                    model.updateZoom(id: seg.id, interactive: true) { $0.scale = v }
-                }), in: 1.0...4.0, onEditingChanged: { editing in
-                    if !editing { model.endInteractive() }
-                })
-            }
+        Card("Zoom") {
+            SettingSlider(title: "Zoom level", value: Binding(get: { seg.scale }, set: { v in
+                model.beginInteractive()
+                model.updateZoom(id: seg.id, interactive: true) { $0.scale = v }
+            }), range: 1.0...4.0, format: "%.2f×", onEditingChanged: { editing in
+                if !editing { model.endInteractive() }
+            })
             Toggle("Follow cursor", isOn: Binding(get: { seg.follow }, set: { v in
                 model.updateZoom(id: seg.id, interactive: false) { $0.follow = v }
             }))
-            if let project = model.project {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(seg.follow ? "Starting position" : "Position").font(.callout)
-                    ZoomPositionPicker(segment: seg, project: project)
-                }
+        }
+        if let project = model.project {
+            Card(seg.follow ? "Starting position" : "Position") {
+                ZoomPositionPicker(segment: seg, project: project)
+                Hint("Click or drag to choose where the zoom points. Dots are your clicks.")
             }
-            HStack {
+        }
+        Card("Timing") {
+            SettingRow("Time") {
                 Text(String(format: "%@ – %@", timecode(seg.start / model.speed), timecode(seg.end / model.speed)))
-                    .monospacedDigit().foregroundStyle(.secondary)
-                Spacer()
-                Button(role: .destructive) { model.deleteZoom(id: seg.id) } label: { Label("Delete", systemImage: "trash") }
-                    .help("Delete this zoom (⌫)")
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(Theme.textMuted)
             }
+            Button(role: .destructive) { model.deleteZoom(id: seg.id) } label: {
+                Label("Delete Zoom", systemImage: "trash").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(GlideButtonStyle(kind: .secondary))
+            .foregroundStyle(Theme.record)
+            .help("Delete this zoom (⌫)")
         }
     }
 }
@@ -46,20 +45,25 @@ struct ZoomListSection: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Section("Zooms") {
-            HStack {
-                Text(model.zoomsAreEdited ? "Edited (\(model.displayedZooms.count))"
-                     : model.settings.autoZoom ? "Automatic (\(model.displayedZooms.count))" : "Auto zoom is off")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Add at Playhead") { model.addZoom(at: model.preview.currentTime) }
-                    .disabled(model.project == nil)
+        Card("Zooms") {
+            SettingRow(model.zoomsAreEdited ? "Edited" : model.settings.autoZoom ? "Automatic" : "Auto zoom is off") {
+                ValuePill(text: "\(model.displayedZooms.count)")
             }
-            if model.zoomsAreEdited {
-                Button("Reset to Automatic Zooms") { model.resetZoomsToAutomatic() }
+            HStack(spacing: 8) {
+                Button { model.addZoom(at: model.preview.currentTime) } label: {
+                    Label("Add at Playhead", systemImage: "plus").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                .disabled(model.project == nil)
+                if model.zoomsAreEdited {
+                    Button { model.resetZoomsToAutomatic() } label: {
+                        Label("Reset", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                    .help("Reset to automatic zooms")
+                }
             }
-            Text("Click a zoom on the timeline to edit it. Double-click the zoom lane to add one.")
-                .font(.caption).foregroundStyle(.secondary)
+            Hint("Click a zoom on the timeline to edit it. Double-click the zoom lane to add one.")
         }
     }
 }
@@ -69,6 +73,7 @@ struct ZoomPositionPicker: View {
     @EnvironmentObject var model: AppModel
     let segment: ZoomSegment
     let project: GlideProject
+    @State private var hovering = false
 
     var body: some View {
         let W = Double(project.manifest.videoWidth), H = Double(project.manifest.videoHeight)
@@ -77,7 +82,8 @@ struct ZoomPositionPicker: View {
             let vw = W / segment.scale * k, vh = H / segment.scale * k
             let c = CameraPlanner.clampCenter(x: segment.centerX, y: segment.centerY, scale: segment.scale, W: W, H: H)
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.18))
+                RoundedRectangle(cornerRadius: 6).fill(Theme.canvas)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(hovering ? Theme.accent.opacity(0.5) : Theme.border))
                 Canvas { ctx, _ in
                     for click in project.events.clicks where click.phase == "down" {
                         let inside = click.t >= segment.start && click.t <= segment.end
@@ -85,9 +91,9 @@ struct ZoomPositionPicker: View {
                                  with: .color(inside ? .orange : .secondary.opacity(0.6)))
                     }
                 }
-                Rectangle()
-                    .stroke(Color.accentColor, lineWidth: 2)
-                    .background(Color.accentColor.opacity(0.12))
+                RoundedRectangle(cornerRadius: 3)
+                    .stroke(Theme.accent, lineWidth: 2)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Theme.accent.opacity(0.16)))
                     .frame(width: vw, height: vh)
                     .offset(x: c.x * k - vw / 2, y: c.y * k - vh / 2)
             }
@@ -102,75 +108,120 @@ struct ZoomPositionPicker: View {
                 .onEnded { _ in model.endInteractive() })
         }
         .aspectRatio(W / H, contentMode: .fit)
+        .hoverState($hovering)
+        .pointerCursor()
     }
 }
 
-/// Settings-panel section for the selected clip: its speed and length.
+/// Detail view for the selected clip: its speed and length.
 struct ClipInspector: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         if model.project != nil {
-            Section {
-                Picker("Speed", selection: Binding(get: { model.speed }, set: { model.setSpeed($0) })) {
-                    ForEach(ProjectEdits.speedPresets, id: \.self) { v in
-                        Text(speedLabel(v)).tag(v)
-                    }
-                }
-                .pickerStyle(.menu)
-                let r = model.edits.range(duration: model.duration)
-                LabeledContent("Length") {
+            let r = model.edits.range(duration: model.duration)
+            Card("Playback speed") {
+                SpeedChips()
+                Hint("Zooms stay on the moments they frame; automatic zooms are re-timed so they feel the same at any speed.")
+            }
+            Card("Length") {
+                SettingRow("Duration") {
                     Text(model.speed == 1 ? timecode(r.end - r.start)
                          : "\(timecode(r.end - r.start)) → \(timecode((r.end - r.start) / model.speed))")
-                        .monospacedDigit()
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(Theme.textMuted)
                 }
-                HStack {
-                    if model.speed != 1 { Button("Normal Speed") { model.setSpeed(1) } }
-                    if model.edits.trimStart > 0 || model.edits.trimEnd != nil { Button("Reset Trim") { model.resetTrim() } }
+                if model.speed != 1 || model.edits.trimStart > 0 || model.edits.trimEnd != nil {
+                    HStack(spacing: 8) {
+                        if model.speed != 1 {
+                            Button { model.setSpeed(1) } label: { Text("Normal Speed").frame(maxWidth: .infinity) }
+                                .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                        }
+                        if model.edits.trimStart > 0 || model.edits.trimEnd != nil {
+                            Button { model.resetTrim() } label: { Text("Reset Trim").frame(maxWidth: .infinity) }
+                                .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                        }
+                    }
                 }
-                Text("Zooms stay on the moments they frame; automatic zooms are re-timed so they feel the same at any speed.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
 }
 
-/// Settings-panel section for the recorded audio tracks: volume and mute per track.
+/// Speed presets as a grid of chips.
+private struct SpeedChips: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+            ForEach(ProjectEdits.speedPresets, id: \.self) { v in
+                Chip(title: speedLabel(v), selected: abs(model.speed - v) < 1e-6) {
+                    withAnimation(Theme.hoverAnimation) { model.setSpeed(v) }
+                }
+            }
+        }
+    }
+}
+
+struct Chip: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: selected ? .semibold : .medium).monospacedDigit())
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 7)
+                    .fill(selected ? Theme.accent : hovering ? Theme.hover : Theme.canvas.opacity(0.5)))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? .clear : Theme.border))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverState($hovering)
+        .pointerCursor()
+    }
+}
+
+/// Audio tab: volume and mute per recorded track.
 struct AudioInspector: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         if !model.audioTracks.isEmpty {
-            Section("Audio") {
-                ForEach(model.audioTracks, id: \.kind) { t in
-                    let v = model.edits.volume(t.kind)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Image(systemName: t.kind == "mic" ? "mic.fill" : "speaker.wave.2.fill")
-                                .foregroundStyle(AudioStyle.color(t.kind))
-                                .frame(width: 18)
-                            Text(t.kind == "mic" ? (t.deviceName ?? "Microphone") : "System audio").lineLimit(1)
-                            Spacer()
-                            Text(v == 0 ? "Muted" : "\(Int((v * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary)
-                            Button {
-                                model.setVolume(v == 0 ? 1 : 0, for: t.kind, interactive: false)
-                            } label: {
-                                Image(systemName: v == 0 ? "speaker.slash.fill" : "speaker.fill")
-                            }
-                            .buttonStyle(.borderless)
-                            .help(v == 0 ? "Unmute" : "Mute")
+            ForEach(model.audioTracks, id: \.kind) { t in
+                let v = model.edits.volume(t.kind)
+                Card(t.kind == "mic" ? "Microphone" : "System audio") {
+                    HStack(spacing: 10) {
+                        Image(systemName: t.kind == "mic" ? "mic.fill" : "speaker.wave.2.fill")
+                            .foregroundStyle(AudioStyle.color(t.kind))
+                            .frame(width: 28, height: 28)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(AudioStyle.color(t.kind).opacity(0.15)))
+                        Text(t.kind == "mic" ? (t.deviceName ?? "Microphone") : "System audio")
+                            .font(.system(size: 12.5)).lineLimit(1)
+                        Spacer()
+                        Button {
+                            withAnimation(Theme.hoverAnimation) { model.setVolume(v == 0 ? 1 : 0, for: t.kind, interactive: false) }
+                        } label: {
+                            Image(systemName: v == 0 ? "speaker.slash.fill" : "speaker.fill")
                         }
-                        Slider(value: Binding(get: { v }, set: { nv in
-                            model.beginInteractive()
-                            model.setVolume(nv, for: t.kind, interactive: true)
-                        }), in: 0...1, onEditingChanged: { editing in
-                            if !editing { model.endInteractive() }
-                        })
+                        .buttonStyle(IconButtonStyle(active: v == 0))
+                        .help(v == 0 ? "Unmute" : "Mute")
                     }
+                    SettingSlider(title: "Volume", value: Binding(get: { v }, set: { nv in
+                        model.beginInteractive()
+                        model.setVolume(nv, for: t.kind, interactive: true)
+                    }), range: 0...1, format: "%.0f%%", scale: 100, onEditingChanged: { editing in
+                        if !editing { model.endInteractive() }
+                    })
                 }
-                if model.speed != 1 {
-                    Text("Sped-up audio keeps its pitch.").font(.caption).foregroundStyle(.secondary)
-                }
+            }
+            if model.speed != 1 {
+                Hint("Sped-up audio keeps its pitch.")
             }
         }
     }

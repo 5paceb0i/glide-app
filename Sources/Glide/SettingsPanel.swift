@@ -26,31 +26,50 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// The right-hand panel: Background / Cursor / Zoom / Camera / Audio tabs. Selecting the clip or a zoom on the
-/// timeline replaces the tabs with that item's settings; the back arrow deselects it and returns to
+/// The right-hand panel: Background / Cursor / Zoom / Camera / Audio tabs. Selecting the clip or a
+/// zoom on the timeline slides in that item's settings; the back arrow deselects it and returns to
 /// the last tab.
 struct SettingsPanel: View {
     @EnvironmentObject var model: AppModel
     @AppStorage("inspectorTab") private var tab: InspectorTab = .background
 
+    private enum Page: Equatable { case tabs, clip, zoom(String) }
+
+    private var page: Page {
+        if let seg = model.selectedZoom { return .zoom(seg.id) }
+        if model.clipSelected, model.project != nil { return .clip }
+        return .tabs
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            if let seg = model.selectedZoom {
-                DetailHeader(title: "Zoom", icon: "plus.magnifyingglass") { model.selectedZoomID = nil }
-                Divider()
-                Form { SelectedZoomInspector(seg: seg) }
-                    .formStyle(.grouped)
-            } else if model.clipSelected, model.project != nil {
-                DetailHeader(title: "Clip", icon: "film") { model.clipSelected = false }
-                Divider()
-                Form {
+        ZStack {
+            switch page {
+            case .zoom:
+                if let seg = model.selectedZoom {
+                    detail(title: "Zoom", icon: "plus.magnifyingglass", back: { model.selectedZoomID = nil }) {
+                        SelectedZoomInspector(seg: seg)
+                    }
+                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                }
+            case .clip:
+                detail(title: "Clip", icon: "film", back: { model.clipSelected = false }) {
                     ClipInspector()
                 }
-                .formStyle(.grouped)
-            } else {
-                TabBar(selection: $tab)
-                Divider()
-                Form {
+                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+            case .tabs:
+                tabs.transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: page)
+        .background(Theme.surface)
+    }
+
+    private var tabs: some View {
+        VStack(spacing: 0) {
+            TabBar(selection: $tab)
+            Divider().overlay(Theme.border)
+            ScrollView {
+                VStack(spacing: 12) {
                     switch tab {
                     case .background: BackgroundTab()
                     case .cursor: CursorTab()
@@ -59,16 +78,42 @@ struct SettingsPanel: View {
                     case .audio: AudioTab()
                     }
                 }
-                .formStyle(.grouped)
-                if tab != .audio {
-                    Divider()
-                    HStack {
-                        Spacer()
-                        Button("Reset \(tab.title) Settings") { reset(tab) }
-                            .help("Restore the default \(tab.title.lowercased()) settings")
-                    }
-                    .padding(10)
+                .padding(12)
+                .id(tab)
+                .transition(.opacity)
+            }
+            .animation(.easeOut(duration: 0.15), value: tab)
+            if tab != .audio {
+                Divider().overlay(Theme.border)
+                HStack {
+                    Spacer()
+                    Button { reset(tab) } label: { Label("Reset \(tab.title)", systemImage: "arrow.counterclockwise") }
+                        .buttonStyle(GlideButtonStyle(kind: .ghost, size: .small))
+                        .help("Restore the default \(tab.title.lowercased()) settings")
                 }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func detail<Content: View>(title: String, icon: String, back: @escaping () -> Void,
+                                       @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button(action: back) { Image(systemName: "chevron.left") }
+                    .buttonStyle(IconButtonStyle())
+                    .keyboardShortcut(.escape, modifiers: [])
+                    .help("Back (Esc)")
+                Image(systemName: icon).foregroundStyle(Theme.accent)
+                Text(title).font(.system(size: 14, weight: .semibold))
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 52)
+            Divider().overlay(Theme.border)
+            ScrollView {
+                VStack(spacing: 12) { content() }
+                    .padding(12)
             }
         }
     }
@@ -93,55 +138,62 @@ struct SettingsPanel: View {
         case .audio:
             break
         }
-        model.settings = s
+        withAnimation(.easeOut(duration: 0.2)) { model.settings = s }
     }
 }
 
+/// Icon tabs with a sliding highlight.
 private struct TabBar: View {
     @Binding var selection: InspectorTab
+    @Namespace private var ns
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(InspectorTab.allCases) { t in
-                Button { selection = t } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: t.icon).font(.system(size: 15))
-                        Text(t.title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .foregroundStyle(selection == t ? Color.accentColor : .secondary)
-                    .background(RoundedRectangle(cornerRadius: 7)
-                        .fill(selection == t ? Color.accentColor.opacity(0.15) : .clear))
-                    .contentShape(Rectangle())
+                TabButton(tab: t, selected: selection == t, ns: ns) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection = t }
                 }
-                .buttonStyle(.plain)
-                .help(t.title)
             }
         }
-        .padding(8)
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 11).fill(Theme.canvas.opacity(0.6)))
+        .padding(10)
     }
 }
 
-/// Header of a clip/zoom detail view: back arrow to the tabs, and the item's name.
-private struct DetailHeader: View {
-    let title: String
-    let icon: String
-    let back: () -> Void
+private struct TabButton: View {
+    let tab: InspectorTab
+    let selected: Bool
+    let ns: Namespace.ID
+    let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button(action: back) {
-                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 24, height: 24)
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: tab.icon).font(.system(size: 14, weight: .medium))
+                Text(tab.title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .buttonStyle(.borderless)
-            .keyboardShortcut(.escape, modifiers: [])
-            .help("Back (Esc)")
-            Label(title, systemImage: icon).font(.headline)
-            Spacer()
+            .foregroundStyle(selected ? Color.primary : hovering ? Color.primary.opacity(0.85) : Theme.textMuted)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Theme.raised)
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border))
+                        .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+                        .matchedGeometryEffect(id: "tab", in: ns)
+                } else if hovering {
+                    RoundedRectangle(cornerRadius: 8).fill(Theme.hover)
+                }
+            }
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 12)
+        .buttonStyle(.plain)
+        .hoverState($hovering)
+        .pointerCursor()
+        .help(tab.title)
     }
 }
 
@@ -151,15 +203,97 @@ private struct BackgroundTab: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Section("Background") {
-            Picker("Background", selection: $model.settings.background) {
-                ForEach(BackgroundPreset.all, id: \.name) { p in
-                    Text(p.name.capitalized).tag(p.name)
+        Card("Background") {
+            BackgroundSwatches(selection: $model.settings.background)
+        }
+        Card("Frame") {
+            SettingSlider(title: "Padding", value: $model.settings.inset, range: 0...0.2, format: "%.0f%%", scale: 100)
+            SettingSlider(title: "Corner radius", value: $model.settings.cornerRadius, range: 0...40, format: "%.0f px")
+            SettingSlider(title: "Shadow", value: $model.settings.shadowOpacity, range: 0...1, format: "%.0f%%", scale: 100)
+        }
+    }
+}
+
+/// Grid of the background presets as gradient swatches.
+private struct BackgroundSwatches: View {
+    @Binding var selection: String
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+            ForEach(BackgroundPreset.all, id: \.name) { p in
+                Swatch(preset: p, selected: selection == p.name) {
+                    withAnimation(Theme.hoverAnimation) { selection = p.name }
                 }
             }
-            SettingSlider(title: "Inset", value: $model.settings.inset, range: 0...0.2, format: "%.0f%%", scale: 100)
-            SettingSlider(title: "Corner radius", value: $model.settings.cornerRadius, range: 0...40, format: "%.0f px")
-            SettingSlider(title: "Shadow", value: $model.settings.shadowOpacity, range: 0...1, format: "%.2f")
+        }
+    }
+}
+
+private struct Swatch: View {
+    let preset: BackgroundPreset
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(LinearGradient(colors: [color(preset.from), color(preset.to)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .aspectRatio(1.4, contentMode: .fit)
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent, lineWidth: 2).padding(-3).opacity(selected ? 1 : 0))
+                .scaleEffect(hovering && !selected ? 1.05 : 1)
+                .shadow(color: .black.opacity(hovering ? 0.25 : 0), radius: 5, y: 2)
+        }
+        .buttonStyle(.plain)
+        .hoverState($hovering)
+        .pointerCursor()
+        .help(preset.name.capitalized)
+    }
+
+    private func color(_ c: (Double, Double, Double)) -> Color { Color(red: c.0, green: c.1, blue: c.2) }
+}
+
+private struct CursorTab: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Card("Cursor") {
+            Toggle("Show cursor", isOn: $model.settings.showCursor)
+            SettingSlider(title: "Size", value: $model.settings.cursorScale, range: 0.5...3.0, format: "%.2f×")
+                .disabled(!model.settings.showCursor)
+        }
+        Card("Movement") {
+            Toggle("Smooth movement", isOn: $model.settings.cursorSmoothing)
+            SettingSlider(title: "Smoothing ω", value: $model.settings.cursorOmega, range: 5...60, format: "%.0f")
+                .disabled(!model.settings.cursorSmoothing)
+        }
+        Card("Clicks") {
+            Toggle("Click ripple", isOn: $model.settings.clickRipple)
+        }
+    }
+}
+
+private struct ZoomTab: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        ZoomListSection()
+        Card("Auto zoom") {
+            Toggle("Auto zoom", isOn: $model.settings.autoZoom)
+                .help("Zoom in automatically on clicks and typing, for every recording")
+            SettingSlider(title: "Max zoom", value: $model.settings.maxZoom, range: 1.0...3.5, format: "%.2f×")
+            SettingSlider(title: "Zoom spring ω", value: $model.settings.zoomOmega, range: 2...20, format: "%.1f")
+            SettingSlider(title: "Pan spring ω", value: $model.settings.panOmega, range: 2...20, format: "%.1f")
+        }
+        Card("Motion blur") {
+            Toggle("Motion blur", isOn: $model.settings.motionBlur)
+            SettingSlider(title: "Max samples", value: Binding(get: { Double(model.settings.blurSamples) },
+                                                               set: { model.settings.blurSamples = Int($0.rounded()) }),
+                          range: 2...64, format: "%.0f")
+                .disabled(!model.settings.motionBlur)
+            SettingSlider(title: "Shutter angle", value: $model.settings.shutterAngle, range: 30...360, format: "%.0f°")
+                .disabled(!model.settings.motionBlur)
         }
     }
 }
@@ -169,21 +303,18 @@ private struct CameraTab: View {
 
     var body: some View {
         if model.project?.manifest.webcam == nil {
-            Section {
-                Text("This recording has no camera. Turn on the camera in the recording bar before recording.")
-                    .foregroundStyle(.secondary)
-            }
+            EmptyTabNote(icon: "video.slash", text: "This recording has no camera. Turn on the camera in the recording bar before recording.")
         } else {
-            Section("Webcam") {
+            Card("Webcam") {
                 Toggle("Show webcam", isOn: $model.settings.showWebcam)
                 Group {
-                    Picker("Position", selection: $model.settings.webcamPosition) {
+                    SettingPicker("Position", selection: $model.settings.webcamPosition) {
                         Text("Bottom right").tag("bottomRight")
                         Text("Bottom left").tag("bottomLeft")
                         Text("Top right").tag("topRight")
                         Text("Top left").tag("topLeft")
                     }
-                    Picker("Shape", selection: $model.settings.webcamShape) {
+                    SettingPicker("Shape", selection: $model.settings.webcamShape) {
                         Text("Circle").tag("circle")
                         Text("Rounded square").tag("square")
                         Text("Landscape").tag("landscape")
@@ -203,75 +334,33 @@ private struct AudioTab: View {
 
     var body: some View {
         if model.audioTracks.isEmpty {
-            Section {
-                Text("This recording has no audio. Turn on system audio or the microphone in the recording bar before recording.")
-                    .foregroundStyle(.secondary)
-            }
+            EmptyTabNote(icon: "speaker.slash",
+                         text: "This recording has no audio. Turn on system audio or the microphone in the recording bar before recording.")
         } else {
             AudioInspector()
         }
     }
 }
 
-private struct CursorTab: View {
-    @EnvironmentObject var model: AppModel
+private struct EmptyTabNote: View {
+    let icon: String
+    let text: String
 
     var body: some View {
-        Section("Cursor") {
-            Toggle("Show cursor", isOn: $model.settings.showCursor)
-            SettingSlider(title: "Cursor size", value: $model.settings.cursorScale, range: 0.5...3.0, format: "%.2f×")
-                .disabled(!model.settings.showCursor)
+        VStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 22, weight: .light))
+                .foregroundStyle(Theme.textMuted)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Theme.hover))
+            Text(text)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textMuted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        Section("Movement") {
-            Toggle("Smooth cursor", isOn: $model.settings.cursorSmoothing)
-            SettingSlider(title: "Smoothing ω", value: $model.settings.cursorOmega, range: 5...60, format: "%.0f")
-                .disabled(!model.settings.cursorSmoothing)
-        }
-        Section("Clicks") {
-            Toggle("Click ripple", isOn: $model.settings.clickRipple)
-        }
-    }
-}
-
-private struct ZoomTab: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        ZoomListSection()
-        Section("Auto zoom") {
-            Toggle("Auto zoom", isOn: $model.settings.autoZoom)
-                .help("Zoom in automatically on clicks and typing, for every recording")
-            SettingSlider(title: "Max zoom", value: $model.settings.maxZoom, range: 1.0...3.5, format: "%.2f×")
-            SettingSlider(title: "Zoom spring ω", value: $model.settings.zoomOmega, range: 2...20, format: "%.1f")
-            SettingSlider(title: "Pan spring ω", value: $model.settings.panOmega, range: 2...20, format: "%.1f")
-        }
-        Section("Motion blur") {
-            Toggle("Motion blur", isOn: $model.settings.motionBlur)
-            SettingSlider(title: "Max samples", value: Binding(get: { Double(model.settings.blurSamples) },
-                                                               set: { model.settings.blurSamples = Int($0.rounded()) }),
-                          range: 2...64, format: "%.0f")
-                .disabled(!model.settings.motionBlur)
-            SettingSlider(title: "Shutter angle", value: $model.settings.shutterAngle, range: 30...360, format: "%.0f°")
-                .disabled(!model.settings.motionBlur)
-        }
-    }
-}
-
-struct SettingSlider: View {
-    let title: String
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    let format: String
-    var scale: Double = 1
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(String(format: format, value * scale)).monospacedDigit().foregroundStyle(.secondary)
-            }
-            Slider(value: $value, in: range)
-        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28).padding(.horizontal, 16)
+        .background(RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
     }
 }

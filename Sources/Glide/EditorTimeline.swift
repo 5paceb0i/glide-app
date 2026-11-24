@@ -34,6 +34,7 @@ struct EditorTimeline: View {
                 ruler(duration: duration, speed: model.speed, pps: pps, x: x)
                     .frame(height: rulerH)
                     .contentShape(Rectangle())
+                    .pointerCursor()
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { v in preview.seek(to: time(v.location.x)) })
 
@@ -48,12 +49,19 @@ struct EditorTimeline: View {
                 zoomLane(duration: duration, pps: pps, x: x, time: time)
                     .offset(y: rulerH + gap + clipH + gap + audioBlock)
 
-                // Playhead.
-                Rectangle()
-                    .fill(Color.accentColor)
-                    .frame(width: 2, height: totalH)
-                    .offset(x: x(preview.currentTime) - 1)
-                    .allowsHitTesting(false)
+                // Playhead: a line with a knob on the ruler.
+                ZStack(alignment: .top) {
+                    Rectangle()
+                        .fill(Color.white)
+                        .frame(width: 2, height: totalH)
+                        .shadow(color: .black.opacity(0.4), radius: 1.5)
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color.white)
+                        .frame(width: 11, height: 14)
+                        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                }
+                .offset(x: x(preview.currentTime) - 5.5)
+                .allowsHitTesting(false)
             }
             .coordinateSpace(name: Self.space)
         }
@@ -73,13 +81,13 @@ struct EditorTimeline: View {
             var t = 0.0
             while t <= outDuration + 1e-9 {
                 let px = x(t * speed)
-                ctx.fill(Path(CGRect(x: px, y: size.height - 6, width: 1, height: 6)), with: .color(.secondary))
-                ctx.draw(Text(timecodeShort(t)).font(.system(size: 9)).foregroundColor(.secondary),
+                ctx.fill(Path(CGRect(x: px, y: size.height - 6, width: 1, height: 6)), with: .color(Theme.textMuted))
+                ctx.draw(Text(timecodeShort(t)).font(.system(size: 9.5, weight: .medium).monospacedDigit()).foregroundColor(Theme.textMuted),
                          at: CGPoint(x: px + 2, y: 1), anchor: .topLeading)
                 let minor = step / 5
                 for k in 1..<5 where t + Double(k) * minor < outDuration {
                     ctx.fill(Path(CGRect(x: x((t + Double(k) * minor) * speed), y: size.height - 3, width: 1, height: 3)),
-                             with: .color(.secondary.opacity(0.5)))
+                             with: .color(Theme.textMuted.opacity(0.45)))
                 }
                 t += step
             }
@@ -93,28 +101,13 @@ struct EditorTimeline: View {
         let r = model.edits.range(duration: duration)
         let clicks = model.project?.events.clicks.filter { $0.phase == "down" }.map(\.t) ?? []
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.secondary.opacity(0.15))
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Theme.hover)
                 .frame(width: x(duration) - x(0), height: clipH)
                 .offset(x: x(0))
             // Kept range = the clip. Click to select (inspector shows its speed); right-click for speed.
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.accentColor.opacity(model.clipSelected ? 0.38 : 0.25))
-                .overlay(RoundedRectangle(cornerRadius: 6)
-                    .stroke(model.clipSelected ? Color.white : Color.accentColor.opacity(0.8), lineWidth: model.clipSelected ? 2 : 1))
-                .overlay(alignment: .trailing) {
-                    if model.speed != 1 {
-                        Label(speedLabel(model.speed), systemImage: "hare.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Capsule().fill(Color.accentColor))
-                            .padding(.trailing, 14)
-                            .opacity(x(r.end) - x(r.start) > 90 ? 1 : 0)
-                    }
-                }
-                .frame(width: max(x(r.end) - x(r.start), 2), height: clipH)
-                .contentShape(Rectangle())
+            ClipBlock(selected: model.clipSelected, speed: model.speed,
+                      width: max(x(r.end) - x(r.start), 2), height: clipH)
                 .onTapGesture { model.selectClip() }
                 .contextMenu { SpeedMenu() }
                 .help("Click to select the clip and change its speed")
@@ -123,7 +116,7 @@ struct EditorTimeline: View {
             Canvas { ctx, _ in
                 for t in clicks {
                     ctx.fill(Path(ellipseIn: CGRect(x: x(t) - 2.5, y: clipH / 2 - 2.5, width: 5, height: 5)),
-                             with: .color(.primary.opacity(0.55)))
+                             with: .color(.white.opacity(0.75)))
                 }
             }
             .frame(height: clipH)
@@ -142,8 +135,8 @@ struct EditorTimeline: View {
         let r = model.edits.range(duration: duration)
         let tracks = model.audioTracks.compactMap { t in model.waveforms[t.kind].map { (t.kind, $0, model.edits.volume(t.kind)) } }
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.secondary.opacity(0.08))
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Theme.hover)
                 .frame(width: x(duration) - x(0), height: audioH)
                 .offset(x: x(0))
             Canvas { ctx, size in
@@ -165,9 +158,9 @@ struct EditorTimeline: View {
                 }
                 // Dim the trimmed-away parts.
                 ctx.fill(Path(CGRect(x: x(0), y: 0, width: x(r.start) - x(0), height: size.height)),
-                         with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.6)))
+                         with: .color(Theme.surface.opacity(0.65)))
                 ctx.fill(Path(CGRect(x: x(r.end), y: 0, width: x(duration) - x(r.end), height: size.height)),
-                         with: .color(Color(nsColor: .windowBackgroundColor).opacity(0.6)))
+                         with: .color(Theme.surface.opacity(0.65)))
             }
             .frame(height: audioH)
             .allowsHitTesting(false)
@@ -183,8 +176,8 @@ struct EditorTimeline: View {
     private func zoomLane(duration: Double, pps: CGFloat, x: @escaping (Double) -> CGFloat,
                           time: @escaping (CGFloat) -> Double) -> some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.secondary.opacity(0.08))
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Theme.hover)
                 .frame(width: x(duration) - x(0), height: laneH)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { loc in model.addZoom(at: time(loc.x + x(0))) }
@@ -194,16 +187,16 @@ struct EditorTimeline: View {
                 if !model.settings.autoZoom && !model.zoomsAreEdited {
                     // Auto zoom is a global setting: say so, or every new recording looks broken.
                     HStack(spacing: 8) {
-                        Text("Auto zoom is off.").font(.caption).foregroundStyle(.secondary)
+                        Text("Auto zoom is off.").font(.system(size: 11.5)).foregroundStyle(Theme.textMuted)
                         Button("Turn On") { model.settings.autoZoom = true }
-                            .controlSize(.small)
-                        Text("Or double-click to add a zoom.").font(.caption).foregroundStyle(.secondary)
+                            .buttonStyle(GlideButtonStyle(kind: .primary, size: .small))
+                        Text("Or double-click to add a zoom.").font(.system(size: 11.5)).foregroundStyle(Theme.textMuted)
                     }
                     .frame(height: laneH)
                     .offset(x: x(0) + 8)
                 } else {
                     Text("No zooms. Double-click to add one.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.textMuted)
                         .offset(x: x(0) + 8, y: laneH / 2 - 7)
                         .allowsHitTesting(false)
                 }
@@ -229,16 +222,20 @@ private struct TrimHandle: View {
     let pps: CGFloat
     let preview: PreviewController
     @State private var origin: Double?
+    @State private var hovering = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 3)
-            .fill(Color.accentColor)
-            .overlay(Capsule().fill(.white.opacity(0.9)).frame(width: 2, height: 12))
+        RoundedRectangle(cornerRadius: 4)
+            .fill(hovering || origin != nil ? Color.white : Theme.clip)
+            .overlay(Capsule().fill(hovering || origin != nil ? Theme.clip : .white.opacity(0.9)).frame(width: 2, height: 12))
             .frame(width: 10, height: height)
+            .scaleEffect(x: hovering ? 1.15 : 1, y: 1)
+            .shadow(color: .black.opacity(hovering ? 0.35 : 0), radius: 3)
             // Wider invisible grab area, extending away from the kept range.
             .padding(leading ? .leading : .trailing, 6)
             .contentShape(Rectangle())
-            .onHover { inside in inside ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+            .hoverState($hovering)
+            .resizeCursor()
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { v in
                     if origin == nil {
@@ -272,12 +269,16 @@ private struct ZoomBlock: View {
     let pps: CGFloat
     let preview: PreviewController
     @State private var origin: ZoomSegment?
+    @State private var hovering = false
 
     var body: some View {
-        let fill = Color.purple
-        RoundedRectangle(cornerRadius: 6)
-            .fill(fill.opacity(selected ? 0.9 : 0.6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color.white : fill, lineWidth: selected ? 2 : 1))
+        let fill = Theme.zoom
+        RoundedRectangle(cornerRadius: 8)
+            .fill(LinearGradient(colors: [fill.opacity(selected ? 1 : hovering ? 0.85 : 0.7), fill.opacity(selected ? 0.85 : hovering ? 0.7 : 0.55)],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.white : fill.opacity(hovering ? 1 : 0.8),
+                                                                     lineWidth: selected ? 2 : 1))
+            .shadow(color: fill.opacity(selected || hovering ? 0.45 : 0), radius: 6, y: 1)
             .overlay(alignment: .leading) {
                 HStack(spacing: 3) {
                     Image(systemName: segment.follow ? "cursorarrow.motionlines" : "scope")
@@ -291,6 +292,8 @@ private struct ZoomBlock: View {
             }
             .frame(width: width, height: height)
             .contentShape(Rectangle())
+            .hoverState($hovering)
+            .pointerCursor()
             .onTapGesture { model.selectedZoomID = segment.id; preview.seek(to: segment.start + min(0.6, (segment.end - segment.start) / 2)) }
             .gesture(drag(dStart: true, dEnd: true))
             .overlay(alignment: .leading) { edgeHandle.gesture(drag(dStart: true, dEnd: false)) }
@@ -309,7 +312,7 @@ private struct ZoomBlock: View {
         Color.white.opacity(0.001)
             .frame(width: 8, height: height)
             .contentShape(Rectangle())
-            .onHover { inside in inside ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+            .resizeCursor()
     }
 
     private func drag(dStart: Bool, dEnd: Bool) -> some Gesture {
@@ -353,4 +356,47 @@ func timecodeShort(_ t: Double) -> String {
     let s = Int(t.rounded(.down))
     if t != floor(t) { return String(format: "%d:%02d.%d", s / 60, s % 60, Int((t - floor(t)) * 10)) }
     return String(format: "%d:%02d", s / 60, s % 60)
+}
+
+/// The clip on the clip track: gradient, hover lift, selection ring, speed badge.
+private struct ClipBlock: View {
+    let selected: Bool
+    let speed: Double
+    let width: CGFloat
+    let height: CGFloat
+    @State private var hovering = false
+
+    var body: some View {
+        let c = Theme.clip
+        RoundedRectangle(cornerRadius: 8)
+            .fill(LinearGradient(colors: [c.opacity(selected ? 0.75 : hovering ? 0.6 : 0.5), c.opacity(selected ? 0.6 : hovering ? 0.45 : 0.36)],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay(RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(selected ? Color.white : c.opacity(hovering ? 1 : 0.75), lineWidth: selected ? 2 : 1))
+            .shadow(color: c.opacity(selected || hovering ? 0.35 : 0), radius: 6, y: 1)
+            .overlay(alignment: .leading) {
+                Label("Clip", systemImage: "film")
+                    .labelStyle(TightLabelStyle())
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.leading, 12)
+                    .opacity(width > 120 ? 1 : 0)
+            }
+            .overlay(alignment: .trailing) {
+                if speed != 1 {
+                    Label(speedLabel(speed), systemImage: "hare.fill")
+                        .labelStyle(TightLabelStyle())
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Capsule().fill(.black.opacity(0.35)))
+                        .padding(.trailing, 16)
+                        .opacity(width > 90 ? 1 : 0)
+                }
+            }
+            .frame(width: width, height: height)
+            .contentShape(Rectangle())
+            .hoverState($hovering)
+            .pointerCursor()
+    }
 }

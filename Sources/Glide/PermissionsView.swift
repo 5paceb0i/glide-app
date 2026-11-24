@@ -6,10 +6,18 @@ struct PermissionsView: View {
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text("Welcome to Glide").font(.largeTitle.bold())
+        VStack(alignment: .leading, spacing: 18) {
+            Image(systemName: "record.circle")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Theme.accent, Theme.zoom],
+                                                                                    startPoint: .topLeading, endPoint: .bottomTrailing)))
+                .shadow(color: Theme.accent.opacity(0.4), radius: 10, y: 4)
+            Text("Welcome to Glide").font(.system(size: 26, weight: .bold))
             Text("Glide needs two permissions to record. Nothing leaves your Mac; typed characters are never stored.")
-                .foregroundStyle(.secondary)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.textMuted)
 
             row(title: "Screen Recording",
                 detail: "Captures the display. After granting it, macOS may ask you to quit and reopen Glide.",
@@ -24,34 +32,47 @@ struct PermissionsView: View {
                 NSWorkspace.shared.open(Permissions.settingsURL(.accessibility))
             }
 
-            HStack {
-                Button("Check Again") { model.refreshPermissions() }
-                Button("Quit & Reopen Glide") { relaunch() }
+            HStack(spacing: 8) {
+                Button { model.refreshPermissions() } label: { Label("Check Again", systemImage: "arrow.clockwise") }
+                    .buttonStyle(GlideButtonStyle(kind: .secondary))
+                Button { relaunch() } label: { Label("Quit & Reopen Glide", systemImage: "power") }
+                    .buttonStyle(GlideButtonStyle(kind: .ghost))
                 Spacer()
             }
             if case .failed(let msg) = model.phase {
-                Text(msg).foregroundStyle(.red)
+                Text(msg).font(.system(size: 12)).foregroundStyle(Theme.record)
             }
         }
         .padding(40)
         .frame(maxWidth: 640, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .background(Theme.surface)
         .onReceive(timer) { _ in model.refreshPermissions() }
     }
 
     private func row(title: String, detail: String, granted: Bool, action: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle")
-                .font(.title2)
-                .foregroundStyle(granted ? .green : .orange)
+            Image(systemName: granted ? "checkmark" : "lock.fill")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(granted ? Color.green : Color.orange)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill((granted ? Color.green : Color.orange).opacity(0.15)))
+                .contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
-                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.system(size: 13.5, weight: .semibold))
+                Text(detail).font(.system(size: 12)).foregroundStyle(Theme.textMuted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            if !granted { Button("Grant…", action: action) }
+            if granted {
+                Text("Granted").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.green)
+            } else {
+                Button("Grant…", action: action).buttonStyle(GlideButtonStyle(kind: .primary, size: .small))
+            }
         }
-        .padding(14)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(granted ? Color.green.opacity(0.35) : Theme.border))
+        .animation(.easeOut(duration: 0.25), value: granted)
     }
 
     private func relaunch() {
