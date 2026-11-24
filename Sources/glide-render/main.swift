@@ -87,14 +87,15 @@ do {
         let outDir = URL(fileURLWithPath: value("--out-dir") ?? ".")
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
         let source = PlayerFrameSource(url: project.screenURL)
-        let cam = try await ProjectAudio.webcamAsset(project: project).map { PlayerFrameSource(item: AVPlayerItem(asset: $0)) }
+        let cam = project.manifest.webcam.map { StreamingFrameSource(url: project.fileURL($0)) }
+        let camStart = project.manifest.webcam?.startTime ?? 0
         let renderer = try await Renderer(project: project, settings: settings, source: source, webcamSource: cam)
         let pb = try PixelBufferImage.makeBGRA(width: settings.outputWidth, height: settings.outputHeight)
         for t in times {
             await withCheckedContinuation { c in source.seek(to: t) { c.resume() } }
-            if let cam { await withCheckedContinuation { c in cam.seek(to: t) { c.resume() } } }
+            _ = cam?.frame(at: t - camStart) // start decoding there
             var waited = 0
-            while (!source.hasNewFrame(at: t) || !(cam?.hasNewFrame(at: t) ?? true)) && waited < 300 {
+            while (!source.hasNewFrame(at: t) || !(cam?.isReady(at: t - camStart) ?? true)) && waited < 300 {
                 try await Task.sleep(nanoseconds: 10_000_000); waited += 1
             }
             let stats = try renderer.render(time: t, into: pb)

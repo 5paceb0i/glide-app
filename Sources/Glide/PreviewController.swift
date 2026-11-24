@@ -16,8 +16,8 @@ final class PreviewController: NSObject, ObservableObject {
     let device = MTLCreateSystemDefaultDevice()
     private(set) var renderer: Renderer?
     private var source: PlayerFrameSource?
-    /// Second player for the webcam (item time = recording time), started/seeked together with `source`.
-    private var webcam: PlayerFrameSource?
+    /// Webcam frames, decoded on demand at whatever time the renderer asks for (follows `source`).
+    private var webcam: StreamingFrameSource?
     private weak var view: MTKView?
     private var drawUntil = Date.distantPast
     private var loadID = UUID()
@@ -55,11 +55,15 @@ final class PreviewController: NSObject, ObservableObject {
                     source = PlayerFrameSource(url: project.screenURL)
                     self.audioTrackIDs = [:]
                 }
-                var webcam: PlayerFrameSource?
-                if let camAsset = try? await ProjectAudio.webcamAsset(project: project) {
-                    webcam = PlayerFrameSource(item: AVPlayerItem(asset: camAsset))
+                var webcam: StreamingFrameSource?
+                if let cam = project.manifest.webcam, FileManager.default.fileExists(atPath: project.fileURL(cam).path) {
+                    let s = StreamingFrameSource(url: project.fileURL(cam))
+                    // While paused (after a seek), redraw once the webcam frame is decoded.
+                    s.onFrameDecoded = { [weak self] in
+                        DispatchQueue.main.async { if let self, !self.isPlaying { self.requestDraw(for: 0.1) } }
+                    }
+                    webcam = s
                 }
-                guard self.loadID == id else { return }
                 let r = try await Renderer(project: project, settings: settings, source: source, webcamSource: webcam, device: device)
                 guard self.loadID == id else { return }
                 self.source = source
@@ -88,10 +92,7 @@ final class PreviewController: NSObject, ObservableObject {
         guard let renderer else { return }
         renderer.update(settings: settings, edits: edits)
         revision += 1
-        if isPlaying, let source, source.player.rate != Float(speed) {
-            source.player.rate = Float(speed)
-            webcam?.player.rate = Float(speed)
-        }
+        if isPlaying, let source, source.player.rate != Float(speed) { source.player.rate = Float(speed) }
         if let edits, !audioTrackIDs.isEmpty {
             source?.player.currentItem?.audioMix = ProjectAudio.audioMix(edits: edits, trackIDs: audioTrackIDs)
         }
@@ -109,18 +110,9 @@ final class PreviewController: NSObject, ObservableObject {
         guard let source, let renderer else { return }
         let r = renderer.outputRange
         let start = currentTime >= r.end - 1.0 / 60 ? r.start : currentTime
-        let webcam = self.webcam
-        let group = DispatchGroup()
-        group.enter()
-        source.seek(to: start) { group.leave() }
-        if let webcam { group.enter(); webcam.seek(to: start) { group.leave() } }
-        group.notify(queue: .main) { [weak self] in
+        source.seek(to: start) { [weak self] in
             guard let self, self.source === source, self.isPlaying else { return }
-            // Start both players at the same host time so the webcam stays in sync.
-            let at = CMTimeAdd(CMClockGetTime(CMClockGetHostTimeClock()), CMTime(value: 1, timescale: 20))
-            let rate = Float(self.speed)
-            source.player.setRate(rate, time: .invalid, atHostTime: at)
-            webcam?.player.setRate(rate, time: .invalid, atHostTime: at)
+            source.player.playImmediately(atRate: Float(self.speed))
         }
         currentTime = start
         isPlaying = true
@@ -129,7 +121,6 @@ final class PreviewController: NSObject, ObservableObject {
 
     func pause() {
         source?.player.pause()
-        webcam?.player.pause()
         if isPlaying, let source { currentTime = source.player.currentTime().seconds }
         isPlaying = false
         requestDraw()
@@ -139,10 +130,9 @@ final class PreviewController: NSObject, ObservableObject {
         guard let source, let renderer else { return }
         let r = renderer.outputRange
         let clamped = min(max(t, r.start), r.end)
-        if isPlaying { source.player.pause(); webcam?.player.pause(); isPlaying = false }
+        if isPlaying { source.player.pause(); isPlaying = false }
         currentTime = clamped
         source.seek(to: clamped) { [weak self] in self?.requestDraw() }
-        webcam?.seek(to: clamped) { [weak self] in self?.requestDraw() }
         requestDraw()
     }
 
@@ -177,7 +167,6 @@ final class PreviewController: NSObject, ObservableObject {
             if t >= end {
                 t = end
                 source.player.pause()
-                webcam?.player.pause()
                 isPlaying = false
             }
             currentTime = t

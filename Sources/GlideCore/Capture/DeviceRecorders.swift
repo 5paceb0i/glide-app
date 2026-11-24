@@ -150,6 +150,8 @@ final class WebcamRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
                     AVVideoCompressionPropertiesKey: [
                         AVVideoAverageBitRateKey: Double(w * h) * 30 * 0.12,
                         AVVideoExpectedSourceFrameRateKey: 30,
+                        // Keyframe every second: fast seeking in the editor.
+                        AVVideoMaxKeyFrameIntervalKey: 30,
                     ],
                 ])
                 wi.expectsMediaDataInRealTime = true

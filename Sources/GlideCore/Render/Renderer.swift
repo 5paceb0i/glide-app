@@ -87,8 +87,8 @@ public final class Renderer {
     private let maxSamples = 64
 
     /// `source == nil` → sequential file readers starting at the trim start (export), for the screen
-    /// and the webcam. With a `source` (preview), pass `webcamSource` for the webcam (its time =
-    /// recording time, see `ProjectAudio.webcamAsset`) or nil for none.
+    /// and the webcam. With a `source` (preview), pass `webcamSource` for the webcam (on the webcam
+    /// file's own timeline, e.g. a `StreamingFrameSource`) or nil for none.
     public init(project: GlideProject, settings: RenderSettings, source: FrameSource? = nil,
                 webcamSource: FrameSource? = nil, device: MTLDevice? = nil) async throws {
         self.project = project
@@ -104,7 +104,7 @@ public final class Renderer {
         if let source {
             self.source = source
             self.webcamSource = webcamSource
-            webcamStart = 0
+            webcamStart = project.manifest.webcam?.startTime ?? 0
         } else {
             let start = project.edits.range(duration: project.manifest.duration, fps: settings.fps).start
             self.source = try await SourceFrameReader(url: project.screenURL, startTime: start)
