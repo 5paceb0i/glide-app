@@ -21,6 +21,9 @@ struct ContentView: View {
         }
         .tint(Theme.accent)
         .background(Theme.surface)
+        .toolbar { if model.permissionsGranted { WindowToolbar() } }
+        .toolbarBackground(Theme.surface, for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
         .background(WindowAccessor { model.attachMainWindow($0) })
         .sheet(isPresented: $model.showExportSheet) { ExportSheet().environmentObject(model).tint(Theme.accent) }
         .onAppear {
@@ -38,11 +41,6 @@ private struct MainPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            toolbar
-                .padding(.horizontal, 14)
-                .frame(height: 52)
-                .background(Theme.surface)
-            Divider().overlay(Theme.border)
             ZStack {
                 Theme.canvas
                 if model.project != nil {
@@ -75,41 +73,6 @@ private struct MainPane: View {
         }
     }
 
-    private var toolbar: some View {
-        HStack(spacing: 8) {
-            Button {
-                if model.isRecording { Task { await model.stopRecording() } } else { model.showRecordingBar() }
-            } label: {
-                Label(model.isRecording ? "Stop" : "New Recording",
-                      systemImage: model.isRecording ? "stop.fill" : "record.circle")
-            }
-            .buttonStyle(GlideButtonStyle(kind: .record))
-            .disabled(model.phase == .starting || model.phase == .saving)
-            .help(model.isRecording ? "Stop recording (⌘⇧2)" : "Choose what to record (⌘N)")
-
-            Button { model.openProject() } label: { Label("Open", systemImage: "folder") }
-                .buttonStyle(GlideButtonStyle(kind: .ghost))
-                .disabled(model.isBusy)
-                .help("Open a .glide project (⌘O)")
-
-            Spacer()
-
-            if let p = model.project {
-                Text(p.url.deletingPathExtension().lastPathComponent)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.textMuted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 260)
-                Spacer()
-                Button { model.revealOutput() } label: { Image(systemName: "folder") }
-                    .buttonStyle(IconButtonStyle(size: 30))
-                    .help("Show in Finder")
-                ExportButtons()
-            }
-        }
-    }
-
     @ViewBuilder private var statusBar: some View {
         HStack(spacing: 6) {
             Circle().fill(statusColor).frame(width: 6, height: 6)
@@ -139,6 +102,51 @@ private struct MainPane: View {
         case .rendering, .saving, .starting: return .orange
         case .ready: return .green
         case .idle: return Theme.textMuted.opacity(0.6)
+        }
+    }
+}
+
+/// The window's (unified) toolbar: recording and project actions on the left, the project name in
+/// the middle, Finder / Copy / Export on the right.
+private struct WindowToolbar: ToolbarContent {
+    @EnvironmentObject var model: AppModel
+
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            Button {
+                if model.isRecording { Task { await model.stopRecording() } } else { model.showRecordingBar() }
+            } label: {
+                Label(model.isRecording ? "Stop" : "New Recording",
+                      systemImage: model.isRecording ? "stop.fill" : "record.circle")
+            }
+            .buttonStyle(GlideButtonStyle(kind: .record))
+            .disabled(model.phase == .starting || model.phase == .saving)
+            .help(model.isRecording ? "Stop recording (⌘⇧2)" : "Choose what to record (⌘N)")
+
+            Button { model.openProject() } label: { Label("Open", systemImage: "folder") }
+                .buttonStyle(GlideButtonStyle(kind: .ghost))
+                .disabled(model.isBusy)
+                .help("Open a .glide project (⌘O)")
+        }
+        ToolbarItem(placement: .principal) {
+            if let p = model.project {
+                HStack(spacing: 6) {
+                    Image(systemName: "film").foregroundStyle(Theme.textMuted)
+                    Text(p.url.deletingPathExtension().lastPathComponent)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .font(.system(size: 12.5, weight: .medium))
+                .frame(maxWidth: 320)
+            }
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            if model.project != nil {
+                Button { model.revealOutput() } label: { Image(systemName: "folder") }
+                    .buttonStyle(IconButtonStyle(size: 30))
+                    .help("Show in Finder")
+                ExportButtons()
+            }
         }
     }
 }

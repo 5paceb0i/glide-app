@@ -290,8 +290,9 @@ final class AppModel: ObservableObject {
     /// Called when the editor window appears. On launch, the app opens to the recording bar alone.
     func attachMainWindow(_ w: NSWindow) {
         mainWindow = w
-        // The title bar takes the toolbar's colour, so the top of the window reads as one surface.
+        // The title bar (with the unified toolbar in it) takes the panel colour: one surface.
         w.titlebarAppearsTransparent = true
+        w.titleVisibility = .hidden
         w.backgroundColor = Theme.surfaceNS
         guard !launched else { return }
         launched = true
