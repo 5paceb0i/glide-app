@@ -264,7 +264,7 @@ private final class TargetOverlays {
             let px = CGDisplayCopyDisplayMode(id).map { "\($0.pixelWidth) × \($0.pixelHeight)" } ?? ""
             let panel = OverlayPanel()
             panel.state.title = name
-            panel.state.subtitle = px
+            panel.state.detail = px.isEmpty ? "" : px + " px"
             panel.state.icon = Image(systemName: "display")
             panel.state.onStart = { [weak self] in self?.start(.display(id), name) }
             panel.setFrame(screen.frame, display: true)
@@ -295,6 +295,11 @@ private final class TargetOverlays {
         let label = w.title.isEmpty ? w.appName : "\(w.appName) — \(w.title)"
         panel.state.title = w.appName
         panel.state.subtitle = w.title
+        // The recorded size in pixels (window titles may contain their own numbers, e.g. Terminal's
+        // "173×40" columns × rows).
+        let scale = NSScreen.screens.first { NSMouseInRect(NSPoint(x: cocoaRect(w.frame).midX, y: cocoaRect(w.frame).midY), $0.frame, false) }?
+            .backingScaleFactor ?? 1
+        panel.state.detail = "\(Int((w.frame.width * scale).rounded())) × \(Int((w.frame.height * scale).rounded())) px"
         panel.state.icon = NSRunningApplication(processIdentifier: w.pid)?.icon.map { Image(nsImage: $0) } ?? Image(systemName: "macwindow")
         panel.state.onStart = { [weak self] in self?.start(.window(w.id), label) }
         // Clicking the overlay outside the button brings that app forward.
@@ -347,6 +352,8 @@ private struct HoveredWindow: Equatable {
 private final class OverlayState: ObservableObject {
     @Published var title = ""
     @Published var subtitle = ""
+    /// Recorded size, e.g. "1221 × 595 px".
+    @Published var detail = ""
     @Published var icon = Image(systemName: "display")
     var onStart: () -> Void = {}
     var onBackground: () -> Void = {}
@@ -379,6 +386,13 @@ private struct OverlayView: View {
                         .foregroundStyle(.white.opacity(0.85))
                         .lineLimit(1)
                         .truncationMode(.middle)
+                }
+                if !state.detail.isEmpty {
+                    Text(state.detail)
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.95))
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(.white.opacity(0.15), in: Capsule())
                 }
                 Button(action: state.onStart) {
                     Label("Start Recording", systemImage: "record.circle.fill")
