@@ -387,16 +387,13 @@ private struct CameraTab: View {
             Card("Webcam") {
                 Toggle("Show webcam", isOn: $model.settings.showWebcam)
                 Group {
-                    SettingPicker("Position", selection: $model.settings.webcamPosition) {
-                        Text("Bottom right").tag("bottomRight")
-                        Text("Bottom left").tag("bottomLeft")
-                        Text("Top right").tag("topRight")
-                        Text("Top left").tag("topLeft")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Shape").font(.system(size: 12.5))
+                        WebcamShapePicker(selection: $model.settings.webcamShape)
                     }
-                    SettingPicker("Shape", selection: $model.settings.webcamShape) {
-                        Text("Circle").tag("circle")
-                        Text("Rounded square").tag("square")
-                        Text("Landscape").tag("landscape")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Position").font(.system(size: 12.5))
+                        WebcamPositionPicker(selection: $model.settings.webcamPosition, shape: model.settings.webcamShape)
                     }
                     SettingSlider(title: "Size", value: $model.settings.webcamSize, range: 0.1...0.45, format: "%.0f%%", scale: 100)
                     Toggle("Shrink while zoomed in", isOn: $model.settings.webcamShrinkOnZoom)
@@ -404,6 +401,133 @@ private struct CameraTab: View {
                 }
                 .disabled(!model.settings.showWebcam)
             }
+        }
+    }
+}
+
+/// Three tiles drawing the bubble shapes.
+private struct WebcamShapePicker: View {
+    @Binding var selection: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            tile("circle", "Circle")
+            tile("square", "Rounded")
+            tile("landscape", "Landscape")
+        }
+    }
+
+    private func tile(_ value: String, _ title: String) -> some View {
+        ShapeTile(shape: value, title: title, selected: selection == value) {
+            withAnimation(Theme.hoverAnimation) { selection = value }
+        }
+    }
+}
+
+private struct ShapeTile: View {
+    let shape: String
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Group {
+                    switch shape {
+                    case "circle": Circle().frame(width: 22, height: 22)
+                    case "landscape": RoundedRectangle(cornerRadius: 4).frame(width: 34, height: 20)
+                    default: RoundedRectangle(cornerRadius: 5).frame(width: 22, height: 22)
+                    }
+                }
+                .foregroundStyle(selected ? Theme.accent : Theme.textMuted.opacity(0.8))
+                .frame(height: 24)
+                Text(title).font(.system(size: 11)).foregroundStyle(selected ? Color.primary : Theme.textMuted)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Theme.accentSoft : hovering ? Theme.hover : Theme.canvas.opacity(0.5)))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? Theme.accent : Theme.border, lineWidth: selected ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .hoverState($hovering)
+        .pointerCursor()
+    }
+}
+
+/// A miniature canvas with a target in each corner; the chosen corner shows the bubble.
+private struct WebcamPositionPicker: View {
+    @Binding var selection: String
+    let shape: String
+
+    private let corners = ["topLeft", "topRight", "bottomLeft", "bottomRight"]
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 9)
+                .fill(Theme.canvas.opacity(0.6))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.border))
+            // The recording, inset like on the canvas.
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Theme.hover)
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.border))
+                .padding(.horizontal, 26).padding(.vertical, 14)
+            VStack {
+                HStack { corner("topLeft"); Spacer(); corner("topRight") }
+                Spacer()
+                HStack { corner("bottomLeft"); Spacer(); corner("bottomRight") }
+            }
+            .padding(6)
+        }
+        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func corner(_ value: String) -> some View {
+        CornerTarget(selected: selection == value, shape: shape) {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection = value }
+        }
+        .help(value.replacingOccurrences(of: "L", with: " l").replacingOccurrences(of: "R", with: " r").capitalized)
+    }
+}
+
+private struct CornerTarget: View {
+    let selected: Bool
+    let shape: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if selected {
+                    bubble.fill(Theme.accent)
+                        .shadow(color: Theme.accent.opacity(0.5), radius: 4)
+                        .transition(.scale.combined(with: .opacity))
+                } else {
+                    bubble.stroke(hovering ? Theme.accent : Theme.textMuted.opacity(0.5),
+                                  style: StrokeStyle(lineWidth: 1.5, dash: hovering ? [] : [3, 2]))
+                        .background(bubble.fill(hovering ? Theme.accentSoft : .clear))
+                }
+            }
+            .frame(width: shape == "landscape" ? 44 : 28, height: shape == "landscape" ? 26 : 28)
+            .frame(width: 46, height: 30)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .hoverState($hovering)
+        .pointerCursor()
+    }
+
+    private var bubble: AnyShape {
+        switch shape {
+        case "circle": return AnyShape(Circle())
+        case "landscape": return AnyShape(RoundedRectangle(cornerRadius: 5))
+        default: return AnyShape(RoundedRectangle(cornerRadius: 6))
         }
     }
 }
