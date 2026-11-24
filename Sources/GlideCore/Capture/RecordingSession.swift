@@ -165,9 +165,10 @@ public final class RecordingSession {
     }
 
     /// The crop (display-local points) that shows `frame` (global points) in the fixed-size video:
-    /// fit, centered (the same mapping as `MovingWindowMapper`).
+    /// 1:1 at native scale while it keeps its size, else fit + centered (same as `MovingWindowMapper`).
     private func windowSourceRect(_ frame: CGRect) -> CGRect {
-        let m = MovingWindowMapper.mapper(windowFrame: frame, videoWidth: Double(pixelSize.w), videoHeight: Double(pixelSize.h))
+        let m = MovingWindowMapper.mapper(windowFrame: frame, videoWidth: Double(pixelSize.w), videoHeight: Double(pixelSize.h),
+                                          nativeScale: scale)
         return m.displayFrame.offsetBy(dx: -captureDisplayFrame.minX, dy: -captureDisplayFrame.minY)
     }
 
@@ -222,7 +223,8 @@ public final class RecordingSession {
         }
         let duration = max(endTime.seconds - origin, 1.0 / 60.0)
         let mapper = CoordinateMapper(displayFrame: displayFrame, scale: scale)
-        let moving = windowFrames.map { MovingWindowMapper(frames: $0, videoWidth: Double(pixelSize.w), videoHeight: Double(pixelSize.h)) }
+        let moving = windowFrames.map { MovingWindowMapper(frames: $0, videoWidth: Double(pixelSize.w), videoHeight: Double(pixelSize.h),
+                                                           nativeScale: scale) }
         var log = events.buildLog(origin: origin, duration: duration, mapper: mapper, window: moving)
         log.cursors = cursors?.cursorEvents(origin: origin, duration: duration, scale: scale) ?? []
 

@@ -359,6 +359,7 @@ private struct OverlayView: View {
         ZStack {
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color.green.opacity(0.22))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.green.opacity(0.9), lineWidth: 3))
                 .contentShape(Rectangle())
                 .onTapGesture { state.onBackground() }
@@ -427,7 +428,11 @@ private final class OverlayPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
-        contentView = FirstMouseHostingView(rootView: OverlayView(state: state))
+        let host = FirstMouseHostingView(rootView: OverlayView(state: state))
+        // The overlay must match the target exactly; by default a hosting view resizes its window
+        // to the SwiftUI content's size (here: the label card).
+        host.sizingOptions = []
+        contentView = host
     }
 
     override var canBecomeKey: Bool { false }

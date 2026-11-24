@@ -162,6 +162,9 @@ struct MovingWindowMapper {
     var frames: [(host: Double, rect: CGRect)]
     var videoWidth: Double
     var videoHeight: Double
+    /// Display pixels per point. While the window is (about) its recorded size, capture is 1:1 at
+    /// this scale, never resampled.
+    var nativeScale: Double? = nil
 
     func mapper(at host: Double) -> CoordinateMapper {
         var rect = frames.first?.rect ?? CGRect(x: 0, y: 0, width: videoWidth, height: videoHeight)
@@ -171,11 +174,21 @@ struct MovingWindowMapper {
             let mid = (lo + hi) / 2
             if frames[mid].host <= host { rect = frames[mid].rect; lo = mid + 1 } else { hi = mid - 1 }
         }
-        return Self.mapper(windowFrame: rect, videoWidth: videoWidth, videoHeight: videoHeight)
+        return Self.mapper(windowFrame: rect, videoWidth: videoWidth, videoHeight: videoHeight, nativeScale: nativeScale)
     }
 
-    static func mapper(windowFrame r: CGRect, videoWidth W: Double, videoHeight H: Double) -> CoordinateMapper {
-        let s = min(W / max(Double(r.width), 1), H / max(Double(r.height), 1)) // px per point
+    /// The region of the screen (as a mapper: origin + px per point) that fills the video.
+    /// - Window at (about) its recorded size: exactly `nativeScale`, top-left on the display's pixel
+    ///   grid. Any scale other than exactly native resamples every pixel (1221 px squeezed into
+    ///   a 1220 px video blurred 1× text badly).
+    /// - Resized: fit inside the video, aspect kept, centered.
+    static func mapper(windowFrame r: CGRect, videoWidth W: Double, videoHeight H: Double, nativeScale: Double? = nil) -> CoordinateMapper {
+        let fit = min(W / max(Double(r.width), 1), H / max(Double(r.height), 1)) // px per point
+        if let n = nativeScale, n > 0, abs(Double(r.width) * n - W) <= 2.5, abs(Double(r.height) * n - H) <= 2.5 {
+            let x = (Double(r.minX) * n).rounded() / n, y = (Double(r.minY) * n).rounded() / n
+            return CoordinateMapper(displayFrame: CGRect(x: x, y: y, width: W / n, height: H / n), scale: n)
+        }
+        let s = fit
         let ox = (W - Double(r.width) * s) / 2, oy = (H - Double(r.height) * s) / 2
         return CoordinateMapper(displayFrame: CGRect(x: Double(r.minX) - ox / s, y: Double(r.minY) - oy / s, width: W / s, height: H / s),
                                 scale: s)

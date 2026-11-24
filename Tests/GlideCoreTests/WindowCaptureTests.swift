@@ -37,6 +37,24 @@ final class WindowCaptureTests: XCTestCase {
         XCTAssertEqual(q.x, 1600, accuracy: 1e-9); XCTAssertEqual(q.y, 750, accuracy: 1e-9)
     }
 
+    func testOddSizedWindowIsCapturedOneToOne() {
+        // 1221×595 pt window on a 1× display → 1220×594 video (even). Must stay exactly 1 px/pt,
+        // top-left aligned (trimming the last column/row), never resampled by 1220/1221.
+        let r = CGRect(x: 92, y: -1030, width: 1221, height: 595)
+        let m = MovingWindowMapper.mapper(windowFrame: r, videoWidth: 1220, videoHeight: 594, nativeScale: 1)
+        XCTAssertEqual(m.scale, 1)
+        XCTAssertEqual(m.displayFrame, CGRect(x: 92, y: -1030, width: 1220, height: 594))
+        // Retina: half-point origins snap to the pixel grid.
+        let r2 = CGRect(x: 10.5, y: 20, width: 800, height: 500)
+        let m2 = MovingWindowMapper.mapper(windowFrame: r2, videoWidth: 1600, videoHeight: 1000, nativeScale: 2)
+        XCTAssertEqual(m2.scale, 2)
+        XCTAssertEqual(m2.displayFrame.minX, 10.5)
+        // Resized a lot: falls back to fit.
+        let m3 = MovingWindowMapper.mapper(windowFrame: CGRect(x: 0, y: 0, width: 1600, height: 500),
+                                           videoWidth: 1600, videoHeight: 1000, nativeScale: 2)
+        XCTAssertEqual(m3.scale, 1, accuracy: 1e-9)
+    }
+
     func testWindowLogDropsOutsideClicksButKeepsNearbyMoves() {
         let rec = EventRecorder(collectFocusRects: false)
         let mover = MovingWindowMapper(frames: [(0, start), (2, start.offsetBy(dx: 100, dy: 0))],
