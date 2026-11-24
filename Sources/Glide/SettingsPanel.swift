@@ -158,9 +158,11 @@ private struct TabBar: View {
                 }
             }
         }
-        .padding(6)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Theme.canvas.opacity(0.6)))
-        .padding(10)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        // The strip itself is the container: tabs sit directly on its colour.
+        .background(Theme.canvas.opacity(0.6))
     }
 }
 
