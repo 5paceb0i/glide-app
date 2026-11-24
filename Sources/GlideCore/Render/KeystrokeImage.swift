@@ -4,7 +4,7 @@ import Metal
 
 /// Draws key presses as realistic Mac keycaps (Magic Keyboard style): one key per keystroke part
 /// ("⌘" "⇧" "Z"), each with a softly graded face, a darker skirt underneath and a drop shadow.
-/// Modifier and named keys look like the real ones: wider, symbol top-right, name bottom-left.
+/// Each key shows one centred symbol.
 /// Uploaded as a premultiplied BGRA texture holding sRGB-encoded values (the shader
 /// un-premultiplies, then linearizes). Texture pixels are output pixels.
 enum KeystrokeImage {
@@ -32,23 +32,13 @@ enum KeystrokeImage {
         var width = 1.0                // in key heights
     }
 
+    /// One centred symbol per key, as before: "⌘", "⇧", "↩", "Z". Keys are square except Space.
     static func legend(_ cap: String) -> Legend {
         switch cap {
-        case "⌘": return Legend(corner: "⌘", word: "command", width: 1.55)
-        case "⇧": return Legend(corner: "⇧", word: "shift", width: 1.55)
-        case "⌥": return Legend(corner: "⌥", word: "option", width: 1.55)
-        case "⌃": return Legend(corner: "⌃", word: "control", width: 1.55)
-        case "↩": return Legend(corner: "↩", word: "return", width: 1.6)
-        case "⌤": return Legend(corner: "⌤", word: "enter", width: 1.5)
-        case "⌫": return Legend(corner: "⌫", word: "delete", width: 1.55)
-        case "⌦": return Legend(corner: "⌦", word: "delete", width: 1.55)
-        case "⇥": return Legend(corner: "⇥", word: "tab", width: 1.4)
-        case "⎋": return Legend(word: "esc", width: 1.25)
-        case "Space": return Legend(word: "space", width: 3.2)
-        case "←", "→", "↑", "↓", "↖", "↘", "⇞", "⇟": return Legend(main: cap, mainScale: 0.75)
+        case "Space": return Legend(main: "space", mainScale: 0.6, width: 2.4)
         default:
-            if cap.count > 1 { return Legend(main: cap, mainScale: 0.55, width: 1.1) } // F1…F12
-            return Legend(main: cap)
+            if cap.count > 1 { return Legend(main: cap, mainScale: 0.6) }   // F1…F12
+            return Legend(main: cap, mainScale: modifierGlyphs.contains(Character(cap)) ? 0.92 : 1.0)
         }
     }
 
@@ -63,7 +53,7 @@ enum KeystrokeImage {
             rim: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.14),
             highlight: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.9),
             legend: CGColor(srgbRed: 0.24, green: 0.24, blue: 0.27, alpha: 1),
-            shadow: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.38))
+            shadow: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.16))
         static let dark = Palette(
             faceTop: CGColor(srgbRed: 0.27, green: 0.27, blue: 0.29, alpha: 1),
             faceBottom: CGColor(srgbRed: 0.2, green: 0.2, blue: 0.22, alpha: 1),
@@ -71,7 +61,7 @@ enum KeystrokeImage {
             rim: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.5),
             highlight: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14),
             legend: CGColor(srgbRed: 0.93, green: 0.93, blue: 0.95, alpha: 1),
-            shadow: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.5))
+            shadow: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.22))
     }
 
     /// `fontPx` is the size of a letter legend; a key is ~2.3× as tall.
@@ -106,7 +96,7 @@ enum KeystrokeImage {
             let h = fs * 1.35
             let r = CGRect(x: x, y: pad + (keyH - h) / 2, width: suffixW, height: h)
             ctx.saveGState()
-            ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.08), blur: fs * 0.4, color: CGColor(gray: 0, alpha: 0.35))
+            ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.08), blur: fs * 0.4, color: CGColor(gray: 0, alpha: 0.15))
             ctx.addPath(CGPath(roundedRect: r, cornerWidth: h / 2, cornerHeight: h / 2, transform: nil))
             ctx.setFillColor(CGColor(srgbRed: 0.1, green: 0.1, blue: 0.12, alpha: 0.85))
             ctx.fillPath()
@@ -132,13 +122,13 @@ enum KeystrokeImage {
 
         // Drop shadow (soft) and contact shadow (tight), then the skirt (the key's lower edge).
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.35), blur: fs * 1.1, color: pal.shadow)
+        ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.25), blur: fs * 0.9, color: pal.shadow)
         ctx.addPath(keyPath)
         ctx.setFillColor(pal.skirt)
         ctx.fillPath()
         ctx.restoreGState()
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.06), blur: fs * 0.15, color: pal.shadow.copy(alpha: 0.5)!)
+        ctx.setShadow(offset: CGSize(width: 0, height: -fs * 0.06), blur: fs * 0.15, color: pal.shadow.copy(alpha: pal.shadow.alpha * 0.6)!)
         ctx.addPath(keyPath)
         ctx.setFillColor(pal.skirt)
         ctx.fillPath()
