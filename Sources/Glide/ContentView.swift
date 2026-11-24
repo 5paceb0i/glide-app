@@ -20,6 +20,7 @@ struct ContentView: View {
             }
         }
         .background(WindowAccessor { model.attachMainWindow($0) })
+        .sheet(isPresented: $model.showExportSheet) { ExportSheet().environmentObject(model) }
         .onAppear {
             model.refreshPermissions()
             model.openMainWindowAction = { openWindow(id: "main") }
@@ -197,9 +198,74 @@ struct ExportButtons: View {
         Button { model.export(to: .clipboard) } label: { Label("Copy Video", systemImage: "doc.on.clipboard") }
             .help("Render and copy the video to the clipboard (⇧⌘C)")
             .disabled(disabled)
-        Button { model.chooseExportFile() } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+        Button { model.showExportSheet = true } label: { Label("Export…", systemImage: "square.and.arrow.up") }
             .buttonStyle(.borderedProminent)
-            .help("Render to a file (⌘E)")
+            .help("Choose the output size and format, then export (⌘E)")
             .disabled(disabled)
+    }
+}
+
+/// Export dialog: output size, codec and frame rate, then save to a file or copy to the clipboard.
+struct ExportSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Export").font(.title3.weight(.semibold)).padding([.horizontal, .top], 20)
+            Form {
+                Picker("Size", selection: outputPreset) {
+                    Text("1080p  (1920 × 1080)").tag("1080p")
+                    Text("1440p  (2560 × 1440)").tag("1440p")
+                    Text("4K  (3840 × 2160)").tag("4k")
+                    Text("Vertical  (1080 × 1920)").tag("vertical")
+                }
+                Picker("Frame rate", selection: $model.settings.fps) {
+                    Text("30 fps").tag(30.0)
+                    Text("60 fps").tag(60.0)
+                }
+                Picker("Format", selection: $model.settings.codec) {
+                    Text("H.264 (most compatible)").tag("h264")
+                    Text("HEVC (smaller files)").tag("hevc")
+                }
+                LabeledContent("Length") {
+                    Text(timecode(model.preview.outputDuration)).monospacedDigit()
+                }
+            }
+            .formStyle(.grouped)
+            HStack {
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                Button {
+                    dismiss()
+                    model.export(to: .clipboard)
+                } label: { Label("Copy to Clipboard", systemImage: "doc.on.clipboard") }
+                Button {
+                    dismiss()
+                    // Let the sheet close before the save panel opens.
+                    DispatchQueue.main.async { model.chooseExportFile() }
+                } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(20)
+        }
+        .frame(width: 440)
+    }
+
+    private var outputPreset: Binding<String> {
+        Binding {
+            switch (model.settings.outputWidth, model.settings.outputHeight) {
+            case (2560, 1440): return "1440p"
+            case (3840, 2160): return "4k"
+            case (1080, 1920): return "vertical"
+            default: return "1080p"
+            }
+        } set: { v in
+            let size: (Int, Int) = ["1440p": (2560, 1440), "4k": (3840, 2160), "vertical": (1080, 1920)][v] ?? (1920, 1080)
+            model.settings.outputWidth = size.0
+            model.settings.outputHeight = size.1
+        }
     }
 }

@@ -1,59 +1,65 @@
 import GlideCore
 import SwiftUI
 
-/// Settings-panel section for the zooms: the selected zoom's level/position, or list-level actions.
-struct ZoomInspector: View {
+/// Detail view for the selected zoom: level, follow, position, time range, delete.
+struct SelectedZoomInspector: View {
+    @EnvironmentObject var model: AppModel
+    let seg: ZoomSegment
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("Zoom level")
+                    Spacer()
+                    Text(String(format: "%.2f×", seg.scale)).monospacedDigit().foregroundStyle(.secondary)
+                }
+                Slider(value: Binding(get: { seg.scale }, set: { v in
+                    model.beginInteractive()
+                    model.updateZoom(id: seg.id, interactive: true) { $0.scale = v }
+                }), in: 1.0...4.0, onEditingChanged: { editing in
+                    if !editing { model.endInteractive() }
+                })
+            }
+            Toggle("Follow cursor", isOn: Binding(get: { seg.follow }, set: { v in
+                model.updateZoom(id: seg.id, interactive: false) { $0.follow = v }
+            }))
+            if let project = model.project {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(seg.follow ? "Starting position" : "Position").font(.callout)
+                    ZoomPositionPicker(segment: seg, project: project)
+                }
+            }
+            HStack {
+                Text(String(format: "%@ – %@", timecode(seg.start / model.speed), timecode(seg.end / model.speed)))
+                    .monospacedDigit().foregroundStyle(.secondary)
+                Spacer()
+                Button(role: .destructive) { model.deleteZoom(id: seg.id) } label: { Label("Delete", systemImage: "trash") }
+                    .help("Delete this zoom (⌫)")
+            }
+        }
+    }
+}
+
+/// Zoom tab section: the zoom list's state and actions.
+struct ZoomListSection: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        if let seg = model.selectedZoom {
-            Section("Selected zoom") {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text("Zoom level")
-                        Spacer()
-                        Text(String(format: "%.2f×", seg.scale)).monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    Slider(value: Binding(get: { seg.scale }, set: { v in
-                        model.beginInteractive()
-                        model.updateZoom(id: seg.id, interactive: true) { $0.scale = v }
-                    }), in: 1.0...4.0, onEditingChanged: { editing in
-                        if !editing { model.endInteractive() }
-                    })
-                }
-                Toggle("Follow cursor", isOn: Binding(get: { seg.follow }, set: { v in
-                    model.updateZoom(id: seg.id, interactive: false) { $0.follow = v }
-                }))
-                if let project = model.project {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(seg.follow ? "Starting position" : "Position").font(.callout)
-                        ZoomPositionPicker(segment: seg, project: project)
-                    }
-                }
-                HStack {
-                    Text(String(format: "%@ – %@", timecode(seg.start / model.speed), timecode(seg.end / model.speed)))
-                        .monospacedDigit().foregroundStyle(.secondary)
-                    Spacer()
-                    Button(role: .destructive) { model.deleteZoom(id: seg.id) } label: { Label("Delete", systemImage: "trash") }
-                        .help("Delete this zoom (⌫)")
-                }
+        Section("Zooms") {
+            HStack {
+                Text(model.zoomsAreEdited ? "Edited (\(model.displayedZooms.count))"
+                     : model.settings.autoZoom ? "Automatic (\(model.displayedZooms.count))" : "Auto zoom is off")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Add at Playhead") { model.addZoom(at: model.preview.currentTime) }
+                    .disabled(model.project == nil)
             }
-        } else {
-            Section("Zooms") {
-                HStack {
-                    Text(model.zoomsAreEdited ? "Edited (\(model.displayedZooms.count))"
-                         : model.settings.autoZoom ? "Automatic (\(model.displayedZooms.count))" : "Auto zoom is off")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Add at Playhead") { model.addZoom(at: model.preview.currentTime) }
-                        .disabled(model.project == nil)
-                }
-                if model.zoomsAreEdited {
-                    Button("Reset to Automatic Zooms") { model.resetZoomsToAutomatic() }
-                }
-                Text("Select a zoom on the timeline to edit it. Double-click the zoom lane to add one.")
-                    .font(.caption).foregroundStyle(.secondary)
+            if model.zoomsAreEdited {
+                Button("Reset to Automatic Zooms") { model.resetZoomsToAutomatic() }
             }
+            Text("Click a zoom on the timeline to edit it. Double-click the zoom lane to add one.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -104,8 +110,8 @@ struct ClipInspector: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        if model.clipSelected, model.project != nil {
-            Section("Clip") {
+        if model.project != nil {
+            Section {
                 Picker("Speed", selection: Binding(get: { model.speed }, set: { model.setSpeed($0) })) {
                     ForEach(ProjectEdits.speedPresets, id: \.self) { v in
                         Text(speedLabel(v)).tag(v)

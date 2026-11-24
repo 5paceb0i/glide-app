@@ -33,7 +33,7 @@ struct GlideApp: App {
                 Button("Open Project…") { model.openProject() }
                     .keyboardShortcut("o", modifiers: [.command])
                 Divider()
-                Button("Export…") { model.chooseExportFile() }
+                Button("Export…") { model.showExportSheet = true }
                     .keyboardShortcut("e", modifiers: [.command])
                     .disabled(model.project == nil)
                 Button("Copy Video to Clipboard") { model.export(to: .clipboard) }
