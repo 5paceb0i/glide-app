@@ -42,9 +42,13 @@ struct RecordingBar: View {
             .background(RoundedRectangle(cornerRadius: 18).fill(.ultraThickMaterial))
             .background(RoundedRectangle(cornerRadius: 18).fill(Theme.surface.opacity(0.55)))
             .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.1)))
-            .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+            .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
         }
-        .padding(16) // room for the shadow
+        // Transparent room around the bar so its shadow fades out inside the panel instead of
+        // being cut off at the panel's edge (radius 12 + offset 4 needs ~30 pt below).
+        .padding(.horizontal, 28)
+        .padding(.top, 20)
+        .padding(.bottom, 32)
         .fixedSize()
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.phase)
     }
@@ -268,7 +272,7 @@ final class RecordingBarController {
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens.first
         guard let vf = screen?.visibleFrame else { return }
         panel.layoutIfNeeded()
-        anchor = NSPoint(x: vf.midX, y: vf.minY + 20)
+        anchor = NSPoint(x: vf.midX, y: vf.minY + 4) // bar sits ~36 pt above the Dock (panel has 32 pt of shadow room)
         applyAnchor()
     }
 
