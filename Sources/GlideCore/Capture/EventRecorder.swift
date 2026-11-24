@@ -10,7 +10,7 @@ final class EventRecorder {
         case down(String)
         case up(String)
         case scroll(dx: Double, dy: Double)
-        case key(String)
+        case key(String, label: String?)
     }
 
     struct Raw {
@@ -110,12 +110,29 @@ final class EventRecorder {
             let dx = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2)
             append(Raw(host: host, kind: .scroll(dx: dx, dy: dy), location: loc))
         case .keyDown:
-            append(Raw(host: host, kind: .key(Self.keyKind(event)), location: loc))
+            append(Raw(host: host, kind: .key(Self.keyKind(event), label: Self.keyLabel(event)), location: loc))
         case .flagsChanged:
-            append(Raw(host: host, kind: .key("modifier"), location: loc))
+            append(Raw(host: host, kind: .key("modifier", label: nil), location: loc))
         default:
             break
         }
+    }
+
+    /// Label for shortcuts and named keys; nil for plain typing (see `Keystrokes.label`). Auto-repeat
+    /// presses are not labelled.
+    static func keyLabel(_ e: CGEvent) -> String? {
+        if e.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return nil }
+        let code = e.getIntegerValueField(.keyboardEventKeycode)
+        var base: String?
+        if let plain = e.copy() {
+            // The key's character on the current layout without modifiers ("c" for ⌘C, not "ç" for ⌥C).
+            plain.flags = []
+            var len = 0
+            var chars = [UniChar](repeating: 0, count: 4)
+            plain.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &len, unicodeString: &chars)
+            if len > 0 { base = String(utf16CodeUnits: chars, count: len) }
+        }
+        return Keystrokes.label(keyCode: code, flags: e.flags, baseCharacter: base)
     }
 
     /// Classifies a key press without recording which character was typed.
@@ -225,8 +242,8 @@ final class EventRecorder {
                 log.mouse.append(MouseEvent(t: t, x: p.x, y: p.y))
             case .scroll(let dx, let dy):
                 log.scrolls.append(ScrollEvent(t: t, x: p.x, y: p.y, dx: dx, dy: dy))
-            case .key(let kind):
-                log.keys.append(KeyEvent(t: t, kind: kind))
+            case .key(let kind, let label):
+                log.keys.append(KeyEvent(t: t, kind: kind, label: label))
             }
         }
         if let b = lastBefore {

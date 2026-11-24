@@ -44,6 +44,8 @@ private struct Uniforms {
     var camRect = SIMD4<Float>.zero
     var camInfo = SIMD4<Float>.zero
     var camUV = SIMD4<Float>.zero
+    var keyRect = SIMD4<Float>.zero
+    var keyInfo = SIMD4<Float>.zero
 }
 
 private struct SubSample {
@@ -84,6 +86,9 @@ public final class Renderer {
     private let webcamSource: FrameSource?
     private let webcamStart: Double
     private var webcamTex: MTLTexture?
+    /// Keystroke overlay pills (recording time) and their textures by label/size/style.
+    private var keyItems: [Keystrokes.Item] = []
+    private var keyTextures: [String: MTLTexture] = [:]
     private let maxSamples = 64
 
     /// `source == nil` → sequential file readers starting at the trim start (export), for the screen
@@ -117,6 +122,8 @@ public final class Renderer {
             }
         }
         plan = project.plan(settings: settings)
+        keyItems = Keystrokes.items(keys: project.events.keys, shortcutsOnly: settings.keystrokeShortcutsOnly,
+                                    speed: project.edits.playbackSpeed)
 
         let library = try await device.makeLibrary(source: glideShaderSource, options: nil)
         let pd = MTLRenderPipelineDescriptor()
@@ -161,6 +168,7 @@ public final class Renderer {
         if let settings { self.settings = settings }
         if let edits { project.edits = edits }
         plan = project.plan(settings: self.settings)
+        keyItems = Keystrokes.items(keys: project.events.keys, shortcutsOnly: self.settings.keystrokeShortcutsOnly, speed: speed)
         loadBackgroundImageIfNeeded()
     }
 
@@ -416,6 +424,31 @@ public final class Renderer {
             u.camUV = SIMD4(Float(u0), Float((1 - dv) / 2), Float(du), Float(dv))
         }
 
+        // Keystroke pill, centred at the bottom (or top), popping in and fading out.
+        var keyTex: MTLTexture?
+        if settings.showKeystrokes, let st = Keystrokes.state(at: t, items: keyItems, speed: speed), st.alpha > 0.002 {
+            let fontPx = (30 * ls * settings.keystrokeSize).rounded()
+            let style = settings.keystrokeStyle == "light"
+            let cacheKey = "\(st.label)|\(fontPx)|\(style)"
+            if keyTextures[cacheKey] == nil {
+                if keyTextures.count > 48 { keyTextures.removeAll() }
+                keyTextures[cacheKey] = KeystrokeImage.makeTexture(label: st.label, fontPx: fontPx, light: style, device: device)
+            }
+            if let tex = keyTextures[cacheKey] {
+                let w = Double(tex.width) * st.scale, h = Double(tex.height) * st.scale
+                // Inside the recording's frame, near its bottom (or top) edge. The texture includes
+                // shadow padding of 0.9 × font size around the pill.
+                let inset = 0.9 * fontPx - 0.045 * layout.contentHeight
+                let half = Double(tex.height) / 2
+                let cy = settings.keystrokePosition == "top" ? layout.contentY - inset + half
+                                                              : layout.contentY + layout.contentHeight + inset - half
+                let cx = layout.contentX + layout.contentWidth / 2
+                u.keyRect = SIMD4(Float(cx - w / 2), Float(cy - h / 2), Float(w), Float(h))
+                u.keyInfo = SIMD4(1, Float(st.alpha), 0, 0)
+                keyTex = tex
+            }
+        }
+
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = target
         rp.colorAttachments[0].loadAction = .dontCare
@@ -428,6 +461,7 @@ public final class Renderer {
         enc.setFragmentTexture(cursorTex ?? placeholderTexture, index: 1)
         enc.setFragmentTexture(bg ?? placeholderTexture, index: 2)
         enc.setFragmentTexture(cam ?? placeholderTexture, index: 3)
+        enc.setFragmentTexture(keyTex ?? placeholderTexture, index: 4)
         enc.setFragmentSamplerState(screenSampler, index: 0)
         enc.setFragmentSamplerState(mipSampler, index: 1)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)

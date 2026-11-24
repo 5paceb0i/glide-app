@@ -15,7 +15,7 @@ struct PermissionsView: View {
                                                                                     startPoint: .topLeading, endPoint: .bottomTrailing)))
                 .shadow(color: Theme.accent.opacity(0.4), radius: 10, y: 4)
             Text("Welcome to Glide").font(.system(size: 26, weight: .bold))
-            Text("Glide needs two permissions to record. Nothing leaves your Mac; typed characters are never stored.")
+            Text("Glide needs two permissions to record. Nothing leaves your Mac; typed text is never stored (only shortcuts like ⌘C, to show them in the video).")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.textMuted)
 

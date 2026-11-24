@@ -34,6 +34,8 @@
 - **Capture rate** follows the display's refresh rate (`NSScreen.maximumFramesPerSecond`), capped at 60 because exports are at most 60 fps; stored in `manifest.fps`.
 - **Screen encoding** is constant quality (HEVC, `AVVideoQualityKey` 0.85) instead of a bitrate: with variable frame rate a bitrate target is spread over the expected frame rate, so the few frames a static window produces were starved (1× terminal text smeared at ~0.5 Mbit/s).
 - **Upscale sharpening**: when the source is enlarged (zoom, or a 1× non-Retina source), the shader adds contrast-adaptive sharpening scaled by the enlargement (`sharpenUpscaled`, default 0.8).
+- **Keystroke overlay** (Keys tab): key presses are labelled at record time only for shortcuts (⌘/⌃/⌥ combinations, layout-aware base key) and named keys (↩ ⌫ ⎋ ⇥ arrows, F-keys); plain typing is never stored. The renderer shows the latest label as keycaps in a pill near the bottom (or top) of the recording's frame: pops in, holds 1.1 s of output time after the last press, fades out; repeats count up ("⌘Z ×3"), a new key replaces the pill instantly. Options: shortcuts only / also named keys, position, dark/light, size.
+- **Backgrounds**: 23 gradient presets, picked from a swatch grid.
 - **Display choice**: any display; nil target = the display under the pointer.
 
 ## 0. Goal & philosophy

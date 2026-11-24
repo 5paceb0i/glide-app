@@ -36,9 +36,11 @@ public struct ScrollEvent: Codable, Equatable {
 public struct KeyEvent: Codable, Equatable {
     public var t: Double
     /// "char" | "modifierCombo" | "enter" | "delete" | "tab" | "escape" | "arrow" | "modifier".
-    /// The typed characters are never stored.
     public var kind: String
-    public init(t: Double, kind: String) { self.t = t; self.kind = kind }
+    /// Display label for shortcuts and named keys ("⌘C", "↩"); nil for plain typing, which is
+    /// never stored (see `Keystrokes.label`).
+    public var label: String? = nil
+    public init(t: Double, kind: String, label: String? = nil) { self.t = t; self.kind = kind; self.label = label }
 }
 
 public struct CursorEvent: Codable, Equatable {

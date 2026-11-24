@@ -11,7 +11,7 @@ final class EventLogTests: XCTestCase {
         rec.append(.init(host: 999.5, kind: .move, location: CGPoint(x: -1400, y: 20)))   // latest before first frame
         rec.append(.init(host: 1000.25, kind: .down("left"), location: CGPoint(x: -756, y: 491)))
         rec.append(.init(host: 1000.30, kind: .up("left"), location: CGPoint(x: -756, y: 491)))
-        rec.append(.init(host: 1000.5, kind: .key("char"), location: .zero))
+        rec.append(.init(host: 1000.5, kind: .key("char", label: nil), location: .zero))
         rec.append(.init(host: 1000.6, kind: .scroll(dx: 0, dy: -4), location: CGPoint(x: -1512, y: 0)))
         rec.append(.init(host: 1009.0, kind: .move, location: .zero))                       // after stop
         let log = rec.buildLog(origin: origin, duration: 5, mapper: mapper)
@@ -31,7 +31,7 @@ final class EventLogTests: XCTestCase {
         rec.append(.init(host: 1.0, kind: .down("left"), location: CGPoint(x: 1007, y: 18)))
         rec.append(.init(host: 1.05, kind: .down("left"), location: CGPoint(x: 20000, y: 20000))) // menu-tracking fake
         rec.append(.init(host: 1.1, kind: .up("left"), location: CGPoint(x: -4197, y: 18)))       // other display
-        rec.append(.init(host: 1.2, kind: .key("char"), location: CGPoint(x: 20000, y: 20000)))  // keys keep
+        rec.append(.init(host: 1.2, kind: .key("char", label: nil), location: CGPoint(x: 20000, y: 20000)))  // keys keep
         let log = rec.buildLog(origin: 0, duration: 5, mapper: mapper)
         XCTAssertEqual(log.clicks.map(\.x), [2014])
         XCTAssertEqual(log.keys.count, 1)

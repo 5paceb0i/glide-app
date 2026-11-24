@@ -2,7 +2,7 @@ import GlideCore
 import SwiftUI
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case background, cursor, zoom, camera, audio
+    case background, cursor, zoom, keys, camera, audio
     var id: String { rawValue }
 
     var title: String {
@@ -10,6 +10,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .background: return "Background"
         case .cursor: return "Cursor"
         case .zoom: return "Zoom"
+        case .keys: return "Keys"
         case .camera: return "Camera"
         case .audio: return "Audio"
         }
@@ -20,6 +21,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .background: return "photo.on.rectangle"
         case .cursor: return "cursorarrow"
         case .zoom: return "plus.magnifyingglass"
+        case .keys: return "keyboard"
         case .camera: return "video"
         case .audio: return "speaker.wave.2"
         }
@@ -74,6 +76,7 @@ struct SettingsPanel: View {
                     case .background: BackgroundTab()
                     case .cursor: CursorTab()
                     case .zoom: ZoomTab()
+                    case .keys: KeysTab()
                     case .camera: CameraTab()
                     case .audio: AudioTab()
                     }
@@ -135,6 +138,9 @@ struct SettingsPanel: View {
         case .zoom:
             s.autoZoom = d.autoZoom; s.maxZoom = d.maxZoom; s.zoomOmega = d.zoomOmega; s.panOmega = d.panOmega
             s.motionBlur = d.motionBlur; s.blurSamples = d.blurSamples; s.shutterAngle = d.shutterAngle
+        case .keys:
+            s.showKeystrokes = d.showKeystrokes; s.keystrokeShortcutsOnly = d.keystrokeShortcutsOnly
+            s.keystrokePosition = d.keystrokePosition; s.keystrokeSize = d.keystrokeSize; s.keystrokeStyle = d.keystrokeStyle
         case .audio:
             break
         }
@@ -172,7 +178,7 @@ private struct TabButton: View {
         Button(action: action) {
             VStack(spacing: 3) {
                 Image(systemName: tab.icon).font(.system(size: 14, weight: .medium))
-                Text(tab.title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(tab.title).font(.system(size: 9.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(selected ? Color.primary : hovering ? Color.primary.opacity(0.85) : Theme.textMuted)
             .frame(maxWidth: .infinity)
@@ -295,6 +301,57 @@ private struct ZoomTab: View {
             SettingSlider(title: "Shutter angle", value: $model.settings.shutterAngle, range: 30...360, format: "%.0f°")
                 .disabled(!model.settings.motionBlur)
         }
+    }
+}
+
+private struct KeysTab: View {
+    @EnvironmentObject var model: AppModel
+
+    private var recordedShortcuts: Int {
+        model.project?.events.keys.filter { $0.label != nil }.count ?? 0
+    }
+
+    var body: some View {
+        Card("Keystrokes") {
+            Toggle("Show key presses", isOn: $model.settings.showKeystrokes)
+            Group {
+                SettingRow("Show") {
+                    HStack(spacing: 6) {
+                        Chip(title: "Shortcuts", selected: model.settings.keystrokeShortcutsOnly) {
+                            model.settings.keystrokeShortcutsOnly = true
+                        }
+                        Chip(title: "+ ↩ ⌫ ⎋", selected: !model.settings.keystrokeShortcutsOnly) {
+                            model.settings.keystrokeShortcutsOnly = false
+                        }
+                    }
+                    .frame(width: 170)
+                }
+                SettingRow("Position") {
+                    HStack(spacing: 6) {
+                        Chip(title: "Bottom", selected: model.settings.keystrokePosition == "bottom") {
+                            model.settings.keystrokePosition = "bottom"
+                        }
+                        Chip(title: "Top", selected: model.settings.keystrokePosition == "top") {
+                            model.settings.keystrokePosition = "top"
+                        }
+                    }
+                    .frame(width: 170)
+                }
+                SettingRow("Style") {
+                    HStack(spacing: 6) {
+                        Chip(title: "Dark", selected: model.settings.keystrokeStyle == "dark") { model.settings.keystrokeStyle = "dark" }
+                        Chip(title: "Light", selected: model.settings.keystrokeStyle == "light") { model.settings.keystrokeStyle = "light" }
+                    }
+                    .frame(width: 170)
+                }
+                SettingSlider(title: "Size", value: $model.settings.keystrokeSize, range: 0.6...1.8, format: "%.0f%%", scale: 100)
+            }
+            .disabled(!model.settings.showKeystrokes)
+        }
+        if model.project != nil && recordedShortcuts == 0 {
+            EmptyTabNote(icon: "keyboard", text: "No shortcuts in this recording. Recordings made before this update don't include key presses.")
+        }
+        Hint("Only shortcuts (⌘ ⌃ ⌥ combinations) and keys like ↩ ⌫ ⎋ are recorded. Typed text is never stored.")
     }
 }
 
