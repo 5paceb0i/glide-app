@@ -36,6 +36,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.vishweshnavtake.Glide
         PRODUCT_NAME: Glide
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Glide
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.video

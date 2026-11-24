@@ -7,13 +7,9 @@ struct PermissionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Image(systemName: "record.circle")
-                .font(.system(size: 26, weight: .regular))
-                .foregroundStyle(.white)
-                .frame(width: 52, height: 52)
-                .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Theme.accent, Theme.zoom],
-                                                                                    startPoint: .topLeading, endPoint: .bottomTrailing)))
-                .shadow(color: Theme.accent.opacity(0.4), radius: 10, y: 4)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 72, height: 72)
             Text("Welcome to Glide").font(.system(size: 26, weight: .semibold))
             Text("Glide needs two permissions to record. Nothing leaves your Mac; typed text is never stored (only shortcuts like ⌘C, to show them in the video).")
                 .font(.system(size: 13))
