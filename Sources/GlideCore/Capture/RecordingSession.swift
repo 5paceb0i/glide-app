@@ -130,6 +130,9 @@ public final class RecordingSession {
                 let c = try WebcamRecorder(deviceID: options.cameraID, url: projectURL.appendingPathComponent("webcam.mov"))
                 c.start()
                 webcam = c
+                // Start the screen only once the camera shows a picture: otherwise the clip opens
+                // with a black (warming-up) or missing webcam.
+                await c.waitUntilReady()
             } catch {
                 mic?.stop()
                 throw error
@@ -237,8 +240,8 @@ public final class RecordingSession {
         manifest.source = sourceInfo
         let project = GlideProject(url: projectURL, manifest: manifest, events: log)
         try project.save(includeSettings: false)
-        NSLog("Glide: recorded %.2fs, %d frames written, %d dropped; audio %@; webcam %d frames", duration, result.frames,
-              result.dropped, audio.map(\.kind).joined(separator: "+"), webcam?.frames ?? 0)
+        NSLog("Glide: recorded %.2fs, %d frames written, %d dropped; audio %@; webcam %d frames (%d warm-up frames skipped)", duration, result.frames,
+              result.dropped, audio.map(\.kind).joined(separator: "+"), webcam?.frames ?? 0, webcam?.droppedWarmUp ?? 0)
         return project
     }
 }

@@ -84,6 +84,39 @@ final class WebcamRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     private var lastHost: CMTime?
     private var stopped = false
     private(set) var frames = 0
+    /// Cameras send a few black frames while starting up (exposure settling). Those are dropped
+    /// until the picture is no longer black, or after `warmUpLimit` s (dark room, covered lens).
+    private var warmedUp = false
+    private var firstSeen: Double?
+    private let warmUpLimit = 1.0
+    private(set) var droppedWarmUp = 0
+
+    /// True once real (non-black) frames are being recorded.
+    var isReady: Bool { queue.sync { warmedUp } }
+
+    /// Waits until the camera delivers a usable picture (or `timeout` s), so the recording doesn't
+    /// start with a black or missing webcam.
+    func waitUntilReady(timeout: Double = 2.5) async {
+        let start = Date()
+        while !isReady, Date().timeIntervalSince(start) < timeout {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    /// Mean luma (0–255) of a 420v/420f buffer, sampled sparsely.
+    static func meanLuma(_ pb: CVPixelBuffer) -> Double {
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard CVPixelBufferIsPlanar(pb), let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return 255 }
+        let w = CVPixelBufferGetWidthOfPlane(pb, 0), h = CVPixelBufferGetHeightOfPlane(pb, 0)
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+        let p = base.assumingMemoryBound(to: UInt8.self)
+        var sum = 0, n = 0
+        for y in Swift.stride(from: 0, to: h, by: 12) {
+            for x in Swift.stride(from: 0, to: w, by: 12) { sum += Int(p[y * stride + x]); n += 1 }
+        }
+        return n > 0 ? Double(sum) / Double(n) : 255
+    }
 
     init(deviceID: String?, url: URL) throws {
         guard let device = CaptureDevices.device(id: deviceID, type: .video) else {
@@ -138,6 +171,16 @@ final class WebcamRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         guard !stopped, let pb = CMSampleBufferGetImageBuffer(sb) else { return }
         let t = hostTime(sb, session: session)
         if let last = lastHost, t <= last { return }
+        if !warmedUp {
+            let now = t.seconds
+            if firstSeen == nil { firstSeen = now }
+            // Video-range black is 16; a real (even dim) scene is well above it.
+            if Self.meanLuma(pb) < 24 && now - firstSeen! < warmUpLimit {
+                droppedWarmUp += 1
+                return
+            }
+            warmedUp = true
+        }
         if writer == nil {
             let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
             do {
