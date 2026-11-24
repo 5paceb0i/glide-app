@@ -124,7 +124,9 @@ private func cocoaRect(_ r: CGRect) -> NSRect {
 @MainActor
 final class RecordingBarController {
     private var panel: BarPanel?
-    private var anchorMidX: CGFloat?
+    /// Bottom-centre point the bar is pinned to (Cocoa screen coordinates). Set at the bottom of the
+    /// screen when shown, and by the user dragging the bar. Content size changes keep this point.
+    private var anchor: NSPoint?
     private let overlays = TargetOverlays()
 
     var isVisible: Bool { panel?.isVisible ?? false }
@@ -142,6 +144,8 @@ final class RecordingBarController {
         } else {
             panel.orderFrontRegardless()
         }
+        // SwiftUI sizes the content after the first layout pass; place it again once that happened.
+        DispatchQueue.main.async { [weak self] in self?.applyAnchor() }
         updateOverlays(model: model)
     }
 
@@ -173,14 +177,14 @@ final class RecordingBarController {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.anchorMidX = self?.panel?.frame.midX }
+            MainActor.assumeIsolated {
+                // Only a drag by the user moves the anchor (resizes also post didMove).
+                guard let self, let panel = self.panel, NSEvent.pressedMouseButtons & 1 != 0 else { return }
+                self.anchor = NSPoint(x: panel.frame.midX, y: panel.frame.minY)
+            }
         }
         NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: panel, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let panel = self.panel, let mid = self.anchorMidX else { return }
-                let x = (mid - panel.frame.width / 2).rounded()
-                if abs(x - panel.frame.minX) > 0.5 { panel.setFrameOrigin(NSPoint(x: x, y: panel.frame.minY)) }
-            }
+            MainActor.assumeIsolated { self?.applyAnchor() }
         }
         return panel
     }
@@ -190,9 +194,22 @@ final class RecordingBarController {
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens.first
         guard let vf = screen?.visibleFrame else { return }
         panel.layoutIfNeeded()
+        anchor = NSPoint(x: vf.midX, y: vf.minY + 20)
+        applyAnchor()
+    }
+
+    /// Puts the bar's bottom-centre on the anchor, then keeps the whole bar inside the visible frame
+    /// of the screen it is on.
+    private func applyAnchor() {
+        guard let panel, let anchor else { return }
         let size = panel.frame.size
-        panel.setFrameOrigin(NSPoint(x: (vf.midX - size.width / 2).rounded(), y: vf.minY + 20))
-        anchorMidX = vf.midX
+        var origin = NSPoint(x: (anchor.x - size.width / 2).rounded(), y: anchor.y.rounded())
+        let screen = NSScreen.screens.first { NSMouseInRect(anchor, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens.first
+        if let vf = screen?.visibleFrame {
+            origin.x = min(max(origin.x, vf.minX), max(vf.maxX - size.width, vf.minX))
+            origin.y = min(max(origin.y, vf.minY), max(vf.maxY - size.height, vf.minY))
+        }
+        if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
     }
 }
 
