@@ -5,11 +5,21 @@ import Metal
 enum TextureLoading {
     /// Loads an image as a mipmapped rgba16Float texture holding *premultiplied linear* color, which
     /// is what correct filtering and compositing of anti-aliased sprite edges needs.
-    static func premultipliedLinearTexture(url: URL, device: MTLDevice, queue: MTLCommandQueue) throws -> MTLTexture {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+    /// `maxPixelSize` downsamples big images (e.g. 6K wallpapers) while decoding.
+    static func premultipliedLinearTexture(url: URL, device: MTLDevice, queue: MTLCommandQueue,
+                                           maxPixelSize: Int? = nil) throws -> MTLTexture {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             throw GlideError.message("Cannot load image \(url.lastPathComponent)")
         }
+        var image = CGImageSourceCreateImageAtIndex(src, 0, nil)
+        if let maxPixelSize, let img = image, max(img.width, img.height) > maxPixelSize {
+            image = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+            ] as CFDictionary)
+        }
+        guard let image else { throw GlideError.message("Cannot load image \(url.lastPathComponent)") }
         return try premultipliedLinearTexture(image: image, device: device, queue: queue)
     }
 

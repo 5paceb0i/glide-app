@@ -180,7 +180,8 @@ public final class Renderer {
     private func loadBackgroundImageIfNeeded() {
         guard settings.background == "image", let path = settings.backgroundImagePath else { return }
         if bgImage?.path == path { return }
-        if let tex = try? TextureLoading.premultipliedLinearTexture(url: URL(fileURLWithPath: path), device: device, queue: queue) {
+        if let tex = try? TextureLoading.premultipliedLinearTexture(url: URL(fileURLWithPath: path), device: device, queue: queue,
+                                                                    maxPixelSize: 3840) {
             bgImage = (path, tex)
         }
     }

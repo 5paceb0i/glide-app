@@ -206,11 +206,31 @@ private struct TabButton: View {
 
 private struct BackgroundTab: View {
     @EnvironmentObject var model: AppModel
+    @State private var group: BackgroundGroup = .mesh
+
+    enum BackgroundGroup: Hashable { case wallpaper, mesh, gradient }
+
+    /// The group holding the current background.
+    private var currentGroup: BackgroundGroup {
+        if model.settings.background == "image" { return .wallpaper }
+        return BackgroundPreset.named(model.settings.background).isLinear ? .gradient : .mesh
+    }
 
     var body: some View {
         Card("Background") {
-            BackgroundSwatches(selection: $model.settings.background)
+            SubtabPills(items: [(BackgroundGroup.wallpaper, "Wallpaper"), (.mesh, "Mesh"), (.gradient, "Gradient")],
+                        selection: $group)
+            Group {
+                switch group {
+                case .wallpaper: WallpaperGrid()
+                case .mesh: BackgroundSwatches(presets: BackgroundPreset.all.filter { !$0.isLinear }, selection: $model.settings.background)
+                case .gradient: BackgroundSwatches(presets: BackgroundPreset.linear, selection: $model.settings.background)
+                }
+            }
+            .transition(.opacity)
+            .id(group)
         }
+        .onAppear { group = currentGroup }
         Card("Frame") {
             SettingSlider(title: "Padding", value: $model.settings.inset, range: 0...0.2, format: "%.0f%%", scale: 100)
             SettingSlider(title: "Corner radius", value: $model.settings.cornerRadius, range: 0...40, format: "%.0f px")
@@ -219,25 +239,16 @@ private struct BackgroundTab: View {
     }
 }
 
-/// Grid of the background presets as gradient swatches: mesh gradients, then linear ones.
+/// Grid of background presets as swatches.
 private struct BackgroundSwatches: View {
+    let presets: [BackgroundPreset]
     @Binding var selection: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            group("Mesh", BackgroundPreset.all.filter { !$0.isLinear })
-            group("Gradients", BackgroundPreset.linear)
-        }
-    }
-
-    private func group(_ title: String, _ presets: [BackgroundPreset]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 11)).foregroundStyle(Theme.textMuted)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
-                ForEach(presets, id: \.name) { p in
-                    Swatch(preset: p, selected: selection == p.name) {
-                        withAnimation(Theme.hoverAnimation) { selection = p.name }
-                    }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+            ForEach(presets, id: \.name) { p in
+                Swatch(preset: p, selected: selection == p.name) {
+                    withAnimation(Theme.hoverAnimation) { selection = p.name }
                 }
             }
         }
