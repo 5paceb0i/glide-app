@@ -134,9 +134,29 @@ public struct BackgroundPreset {
     public let blobs: [Blob]   // at most 4
     /// Grain amplitude (sRGB units, ±).
     public let grain: Double
+    /// Linear gradient colours (2–4, evenly spaced); empty for a mesh gradient.
+    public let stops: [(Double, Double, Double)]
+    /// Linear gradient direction, CSS-style degrees: 180 = top→bottom, 135 = top-left→bottom-right.
+    public let angle: Double
+
+    public var isLinear: Bool { !stops.isEmpty }
 
     public init(name: String, base: (Double, Double, Double), blobs: [Blob], grain: Double = 0.1) {
         self.name = name; self.base = base; self.blobs = Array(blobs.prefix(4)); self.grain = grain
+        self.stops = []; self.angle = 0
+    }
+
+    /// A smooth linear gradient through `colors` (hex RGB).
+    public init(name: String, angle: Double = 135, _ colors: [UInt32], grain: Double = 0.018) {
+        self.name = name; self.blobs = []; self.grain = grain; self.angle = angle
+        self.stops = Array(colors.prefix(4)).map(Self.c)
+        self.base = self.stops.first ?? (0, 0, 0)
+    }
+
+    /// Unit direction of the linear gradient in screen space (y down).
+    public var direction: (x: Double, y: Double) {
+        let a = angle * .pi / 180
+        return (sin(a), -cos(a))
     }
 
     private static func c(_ hex: UInt32) -> (Double, Double, Double) {
@@ -184,6 +204,74 @@ public struct BackgroundPreset {
             Blob(c(0xFFFFFF), 0.3, 0.25, 0.7, 0.8), Blob(c(0xD9D2C7), 0.8, 0.85, 0.6, 0.8)], grain: 0.06),
         BackgroundPreset(name: "neon", base: c(0x05010F), blobs: [
             Blob(c(0x00E5FF), 0.15, 0.25, 0.45), Blob(c(0xD900FF), 0.85, 0.75, 0.5), Blob(c(0x3D5AFE), 0.55, 0.5, 0.3, 0.7)]),
+    ] + linear
+
+    /// Smooth linear gradients (shown in their own group).
+    public static let linear: [BackgroundPreset] = [
+        // Neutrals and soft pastels
+        BackgroundPreset(name: "charcoal", [0x2E2E30, 0x161617]),
+        BackgroundPreset(name: "silver", [0xB4B4B6, 0x7C7C80]),
+        BackgroundPreset(name: "snow", [0xFFFFFF, 0xE4E4E7]),
+        BackgroundPreset(name: "honey", [0xF8D894, 0xEBB462]),
+        BackgroundPreset(name: "indigo", [0x6F64E6, 0x4536C2]),
+        BackgroundPreset(name: "cream", [0xFCFCEC, 0xE9ECCD]),
+        BackgroundPreset(name: "lilac", [0xF0E8F5, 0xC9B8DE]),
+        BackgroundPreset(name: "blush", [0xFDEBF2, 0xF3C4D7]),
+        BackgroundPreset(name: "bubblegum", [0xF8CCDA, 0xEBA2BB]),
+        BackgroundPreset(name: "mist", [0xEEF5FF, 0xCADFF9]),
+        BackgroundPreset(name: "sky", [0xE0EDFF, 0xA9CAF8]),
+        BackgroundPreset(name: "slate", [0x52707F, 0x2B414C]),
+        BackgroundPreset(name: "jade", [0x76C4AD, 0x3F9580]),
+        BackgroundPreset(name: "apricot", [0xF5C694, 0xE0935C]),
+        BackgroundPreset(name: "terracotta", [0xE89878, 0xC9684F]),
+        BackgroundPreset(name: "cyan", [0x62D3EE, 0x33A9D6]),
+        BackgroundPreset(name: "dusk", [0x877DB4, 0x5A508C]),
+        BackgroundPreset(name: "clay", [0xC87875, 0xA14B4B]),
+        BackgroundPreset(name: "grape", [0x9C38E4, 0x7219C6]),
+        BackgroundPreset(name: "raspberry", [0xF24C74, 0xD62A5A]),
+        BackgroundPreset(name: "peach-mauve", [0xF7C3A2, 0xB4899A]),
+        BackgroundPreset(name: "black", [0x161616, 0x090909]),
+        // Vivid and multi-colour
+        BackgroundPreset(name: "deep-sea", [0x0D2A68, 0x2F7FD0, 0xA4DEF1]),
+        BackgroundPreset(name: "shell", [0xFCF0E8, 0xEFD0C0]),
+        BackgroundPreset(name: "holo", [0xFFF4A0, 0xA9F0CB, 0xFFC6E8, 0xC5B6FF]),
+        BackgroundPreset(name: "fire", angle: 160, [0x330805, 0xB3200F, 0xF5A623]),
+        BackgroundPreset(name: "pearl", [0xF8EADF, 0xD8C1B3, 0xF5EFEA]),
+        BackgroundPreset(name: "cotton-candy", [0xF8B4C8, 0xB7D6F6]),
+        BackgroundPreset(name: "lemon", [0xFBF9DE, 0xEBEEC4]),
+        BackgroundPreset(name: "tide", [0x3B8C87, 0xDDF0EA]),
+        BackgroundPreset(name: "electric", [0x6A3ED8, 0x2D8FE0]),
+        BackgroundPreset(name: "latte", [0xEBD5BB, 0xA6886C]),
+        BackgroundPreset(name: "mint", [0xD2ECD8, 0x5DA878]),
+        BackgroundPreset(name: "steel", [0x384263, 0xC9CDD9]),
+        BackgroundPreset(name: "salmon", [0xF4A590, 0xDE7C6B]),
+        BackgroundPreset(name: "abyss", [0x1E4B50, 0x3A2742]),
+        BackgroundPreset(name: "navy", [0x2154A6, 0x0D2250]),
+        BackgroundPreset(name: "periwinkle", [0xEBF0FF, 0xC7D2F8]),
+        BackgroundPreset(name: "nude", [0xF7EDE3, 0xE1C1AB]),
+        BackgroundPreset(name: "sage", [0xCCD9B4, 0x8CA576]),
+        BackgroundPreset(name: "marigold", angle: 180, [0xF59830, 0xFDD340]),
+        BackgroundPreset(name: "cherry", [0x8C1431, 0xE24A63]),
+        BackgroundPreset(name: "orchid", [0xEDD6E0, 0xBA90AA]),
+        BackgroundPreset(name: "twilight", [0x1C2946, 0xC6CDDA]),
+        BackgroundPreset(name: "magenta-blue", [0xC8366A, 0x3B6BCC]),
+        BackgroundPreset(name: "lime", [0x2B6A1B, 0x8FD34A]),
+        BackgroundPreset(name: "frost", [0xA6C6B2, 0xF4F9F6]),
+        BackgroundPreset(name: "flamingo", [0xEC5880, 0xF8B8C3]),
+        BackgroundPreset(name: "brick", [0x961C24, 0xC83E3E]),
+        BackgroundPreset(name: "tangerine", [0xF2622A, 0xFAA53B]),
+        BackgroundPreset(name: "wisteria", [0x7865B3, 0xCFBEE7]),
+        BackgroundPreset(name: "meadow", [0x2CC7C2, 0x8DE08C, 0xF4D45B]),
+        BackgroundPreset(name: "lavender", [0xA6B2FF, 0xDAC3FF]),
+        BackgroundPreset(name: "wine", [0x5A090E, 0xA01F28]),
+        BackgroundPreset(name: "seafoam", [0x5B9C80, 0xABD6C0]),
+        BackgroundPreset(name: "amethyst", [0xE9DAF7, 0x9868D3]),
+        BackgroundPreset(name: "plum", [0xC43FBA, 0x6629C4]),
+        BackgroundPreset(name: "rosebud", [0xFAAAC4, 0xC2486F]),
+        BackgroundPreset(name: "gold", [0xF7D45E, 0xC8922B]),
+        BackgroundPreset(name: "bronze", [0x8E6233, 0x3B5E5A]),
+        BackgroundPreset(name: "azure", [0xE3F0FF, 0x6AAEF0]),
+        BackgroundPreset(name: "iris", [0x7384F6, 0xDDE2FF]),
     ]
 
     public static func named(_ name: String) -> BackgroundPreset {

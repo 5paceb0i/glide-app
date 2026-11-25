@@ -17,8 +17,8 @@ struct Uniforms {
     float4 content;     // x, y, w, h (output px)
     float4 look;        // cornerRadius, shadowRadius, shadowOpacity, shadowOffsetY
     float4 bgBase;      // sRGB base colour, bgMode (0 mesh gradient, 1 image)
-    float4 bgInfo;      // blob count, grain amplitude, look scale (output px per 1080p px)
-    float4 bgBlob[4];   // x, y (canvas fractions), radius (fraction of canvas height)
+    float4 bgInfo;      // blob/stop count, grain amplitude, look scale (output px per 1080p px), linear?
+    float4 bgBlob[4];   // mesh: x, y (canvas fractions), radius (fraction of height); linear: stop pos, dir x, dir y
     float4 bgBlobColor[4]; // sRGB rgb, strength
     float4 bgXform;     // image cover mapping: uv = p * xy + zw
     float4 src;         // srcW, srcH, maxMipLevel, sampleCount
@@ -178,11 +178,24 @@ fragment float4 glideFragment(VOut in [[stage_in]],
         float aspect = u.canvas.x / u.canvas.y;
         float3 c = u.bgBase.rgb;
         int nb = int(u.bgInfo.x);
-        for (int i = 0; i < nb; i++) {
-            float2 d = uv - float2(u.bgBlob[i].x * aspect, u.bgBlob[i].y);
-            float r = max(u.bgBlob[i].z, 1e-3);
-            float w = exp(-dot(d, d) / (r * r) * 2.2) * u.bgBlobColor[i].w;
-            c = mix(c, u.bgBlobColor[i].rgb, clamp(w, 0.0, 1.0));
+        if (u.bgInfo.w > 0.5) {
+            // Linear gradient, CSS-style: the line spans corner to corner along the direction.
+            float2 f = p / u.canvas.xy - 0.5;
+            float2 dir = u.bgBlob[0].yz;
+            float t = clamp(0.5 + dot(f, dir) / max(abs(dir.x) + abs(dir.y), 1e-3), 0.0, 1.0);
+            c = u.bgBlobColor[0].rgb;
+            for (int i = 1; i < nb; i++) {
+                float a = u.bgBlob[i - 1].x, b = u.bgBlob[i].x;
+                float k = clamp((t - a) / max(b - a, 1e-4), 0.0, 1.0);
+                if (t >= a) c = mix(u.bgBlobColor[i - 1].rgb, u.bgBlobColor[i].rgb, k);
+            }
+        } else {
+            for (int i = 0; i < nb; i++) {
+                float2 d = uv - float2(u.bgBlob[i].x * aspect, u.bgBlob[i].y);
+                float r = max(u.bgBlob[i].z, 1e-3);
+                float w = exp(-dot(d, d) / (r * r) * 2.2) * u.bgBlobColor[i].w;
+                c = mix(c, u.bgBlobColor[i].rgb, clamp(w, 0.0, 1.0));
+            }
         }
         float2 g = floor(p / max(u.bgInfo.z, 0.25));
         float grain = (hash12(g) + hash12(g * 1.73 + 11.0) - 1.0) * u.bgInfo.y;

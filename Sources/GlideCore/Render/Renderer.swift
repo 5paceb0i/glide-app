@@ -368,11 +368,21 @@ public final class Renderer {
         let preset = BackgroundPreset.named(settings.background)
         let bg = settings.background == "image" ? bgImage?.texture : nil
         u.bgBase = SIMD4(Float(preset.base.0), Float(preset.base.1), Float(preset.base.2), bg != nil ? 1 : 0)
-        u.bgInfo = SIMD4(Float(preset.blobs.count), Float(preset.grain), Float(ls), 0)
         var blobs = [SIMD4<Float>](repeating: .zero, count: 4), colors = [SIMD4<Float>](repeating: .zero, count: 4)
-        for (i, b) in preset.blobs.enumerated() {
-            blobs[i] = SIMD4(Float(b.x), Float(b.y), Float(b.radius), 0)
-            colors[i] = SIMD4(Float(b.color.0), Float(b.color.1), Float(b.color.2), Float(b.strength))
+        if preset.isLinear {
+            // Linear: bgBlob[i] = (stop position, direction x, direction y, 0), bgBlobColor[i] = rgb.
+            u.bgInfo = SIMD4(Float(preset.stops.count), Float(preset.grain), Float(ls), 1)
+            let d = preset.direction, n = preset.stops.count
+            for (i, c) in preset.stops.enumerated() {
+                blobs[i] = SIMD4(Float(n > 1 ? Double(i) / Double(n - 1) : 0), Float(d.x), Float(d.y), 0)
+                colors[i] = SIMD4(Float(c.0), Float(c.1), Float(c.2), 1)
+            }
+        } else {
+            u.bgInfo = SIMD4(Float(preset.blobs.count), Float(preset.grain), Float(ls), 0)
+            for (i, b) in preset.blobs.enumerated() {
+                blobs[i] = SIMD4(Float(b.x), Float(b.y), Float(b.radius), 0)
+                colors[i] = SIMD4(Float(b.color.0), Float(b.color.1), Float(b.color.2), Float(b.strength))
+            }
         }
         u.bgBlob = (blobs[0], blobs[1], blobs[2], blobs[3])
         u.bgBlobColor = (colors[0], colors[1], colors[2], colors[3])

@@ -219,15 +219,25 @@ private struct BackgroundTab: View {
     }
 }
 
-/// Grid of the background presets as gradient swatches.
+/// Grid of the background presets as gradient swatches: mesh gradients, then linear ones.
 private struct BackgroundSwatches: View {
     @Binding var selection: String
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
-            ForEach(BackgroundPreset.all, id: \.name) { p in
-                Swatch(preset: p, selected: selection == p.name) {
-                    withAnimation(Theme.hoverAnimation) { selection = p.name }
+        VStack(alignment: .leading, spacing: 10) {
+            group("Mesh", BackgroundPreset.all.filter { !$0.isLinear })
+            group("Gradients", BackgroundPreset.linear)
+        }
+    }
+
+    private func group(_ title: String, _ presets: [BackgroundPreset]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 11)).foregroundStyle(Theme.textMuted)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                ForEach(presets, id: \.name) { p in
+                    Swatch(preset: p, selected: selection == p.name) {
+                        withAnimation(Theme.hoverAnimation) { selection = p.name }
+                    }
                 }
             }
         }
@@ -253,7 +263,7 @@ private struct Swatch: View {
         .buttonStyle(.plain)
         .hoverState($hovering)
         .pointerCursor()
-        .help(preset.name.capitalized)
+        .help(preset.name.replacingOccurrences(of: "-", with: " ").capitalized)
     }
 }
 
@@ -262,6 +272,18 @@ private struct MeshSwatch: View {
     let preset: BackgroundPreset
 
     var body: some View {
+        if preset.isLinear {
+            // Same geometry as the shader: the gradient line spans corner to corner.
+            let d = preset.direction, k = (abs(d.x) + abs(d.y)) / 2
+            LinearGradient(colors: preset.stops.map { Color(red: $0.0, green: $0.1, blue: $0.2) },
+                           startPoint: UnitPoint(x: 0.5 - d.x * k, y: 0.5 - d.y * k),
+                           endPoint: UnitPoint(x: 0.5 + d.x * k, y: 0.5 + d.y * k))
+        } else {
+            mesh
+        }
+    }
+
+    private var mesh: some View {
         Canvas { ctx, size in
             func color(_ c: (Double, Double, Double), _ a: Double) -> Color { Color(red: c.0, green: c.1, blue: c.2).opacity(a) }
             ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(color(preset.base, 1)))
