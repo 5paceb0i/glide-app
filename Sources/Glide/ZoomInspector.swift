@@ -17,6 +17,19 @@ struct SelectedZoomInspector: View {
             Toggle("Follow cursor", isOn: Binding(get: { seg.follow }, set: { v in
                 model.updateZoom(id: seg.id, interactive: false) { $0.follow = v }
             }))
+            if model.displayedZooms.count > 1 {
+                let done = model.allZoomsMatch(seg.id)
+                Button {
+                    withAnimation(Theme.hoverAnimation) { model.applyZoomSettingsToAll(from: seg.id) }
+                } label: {
+                    Label(done ? "All Zooms Match" : "Apply to All Zooms",
+                          systemImage: done ? "checkmark" : "square.on.square")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                .disabled(done)
+                .help("Use this zoom level and follow setting for every zoom. Positions stay as they are.")
+            }
         }
         if let project = model.project {
             Card(seg.follow ? "Starting position" : "Position") {
