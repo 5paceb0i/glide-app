@@ -239,7 +239,8 @@ private struct RenderProgress: View {
                 Text("\(Int(progress * 100))%").font(.system(size: 13, weight: .regular).monospacedDigit())
                     .foregroundStyle(Theme.textMuted)
             }
-            PixelExportScene(progress: progress)
+            SakuraBloom(progress: progress)
+                .frame(maxWidth: .infinity)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.hover)
