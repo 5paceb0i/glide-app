@@ -89,18 +89,20 @@ struct ZoomPositionPicker: View {
     @State private var hovering = false
 
     var body: some View {
-        let W = Double(project.manifest.videoWidth), H = Double(project.manifest.videoHeight)
+        // Shows the cropped area; zoom centres are stored in video pixels.
+        let crop = project.cropRect
+        let W = crop.width, H = crop.height, ox = crop.minX, oy = crop.minY
         GeometryReader { geo in
             let k = Double(geo.size.width) / W
             let vw = W / segment.scale * k, vh = H / segment.scale * k
-            let c = CameraPlanner.clampCenter(x: segment.centerX, y: segment.centerY, scale: segment.scale, W: W, H: H)
+            let c = CameraPlanner.clampCenter(x: segment.centerX - ox, y: segment.centerY - oy, scale: segment.scale, W: W, H: H)
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 6).fill(Theme.canvas)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(hovering ? Theme.accent.opacity(0.5) : Theme.border))
                 Canvas { ctx, _ in
                     for click in project.events.clicks where click.phase == "down" {
                         let inside = click.t >= segment.start && click.t <= segment.end
-                        ctx.fill(Path(ellipseIn: CGRect(x: click.x * k - 2, y: click.y * k - 2, width: 4, height: 4)),
+                        ctx.fill(Path(ellipseIn: CGRect(x: (click.x - ox) * k - 2, y: (click.y - oy) * k - 2, width: 4, height: 4)),
                                  with: .color(inside ? .orange : .secondary.opacity(0.6)))
                     }
                 }
@@ -110,13 +112,14 @@ struct ZoomPositionPicker: View {
                     .frame(width: vw, height: vh)
                     .offset(x: c.x * k - vw / 2, y: c.y * k - vh / 2)
             }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
                     model.beginInteractive()
                     let p = CameraPlanner.clampCenter(x: Double(v.location.x) / k, y: Double(v.location.y) / k,
                                                       scale: segment.scale, W: W, H: H)
-                    model.updateZoom(id: segment.id, interactive: true) { $0.centerX = p.x; $0.centerY = p.y }
+                    model.updateZoom(id: segment.id, interactive: true) { $0.centerX = p.x + ox; $0.centerY = p.y + oy }
                 }
                 .onEnded { _ in model.endInteractive() })
         }

@@ -37,11 +37,11 @@ extension AppModel {
     // MARK: Core mutation
 
     private func apply(_ e: ProjectEdits) {
-        let speedChanged = e.playbackSpeed != edits.playbackSpeed
+        let replan = e.playbackSpeed != edits.playbackSpeed || e.crop != edits.crop
         edits = e
         project?.edits = e
-        // Automatic zooms are planned on the sped-up timeline, so they change with the speed.
-        if speedChanged { refreshAutoZooms() }
+        // Automatic zooms are planned on the sped-up timeline and inside the crop, so they change with both.
+        if replan { refreshAutoZooms() }
         preview.update(edits: e)
         if let id = selectedZoomID, !displayedZooms.contains(where: { $0.id == id }) { selectedZoomID = nil }
     }
@@ -123,14 +123,15 @@ extension AppModel {
     /// Each zoom keeps its own position, re-clamped for the new level.
     func applyZoomSettingsToAll(from id: String) {
         guard let src = displayedZooms.first(where: { $0.id == id }), let project else { return }
-        let W = Double(project.manifest.videoWidth), H = Double(project.manifest.videoHeight)
+        let crop = project.cropRect
         edit { e in
             e.zooms = self.zooms(of: e).map { z in
                 var z = z
                 z.scale = src.scale
                 z.follow = src.follow
-                let c = CameraPlanner.clampCenter(x: z.centerX, y: z.centerY, scale: z.scale, W: W, H: H)
-                z.centerX = c.x; z.centerY = c.y
+                let c = CameraPlanner.clampCenter(x: z.centerX - crop.minX, y: z.centerY - crop.minY, scale: z.scale,
+                                                  W: crop.width, H: crop.height)
+                z.centerX = c.x + crop.minX; z.centerY = c.y + crop.minY
                 return z
             }
         }
@@ -146,7 +147,8 @@ extension AppModel {
         let zs = zooms(of: edits)
         if let hit = zs.first(where: { t >= $0.start && t <= $0.end }) { selectedZoomID = hit.id; return }
         guard let project else { return }
-        var center = (x: Double(project.manifest.videoWidth) / 2, y: Double(project.manifest.videoHeight) / 2)
+        let crop = project.cropRect
+        var center = (x: crop.midX, y: crop.midY)
         if let plan = preview.renderer?.plan, !plan.cursor.isEmpty { center = plan.cursor(at: t) }
         // 2 s of output time.
         guard let seg = EditOperations.newZoom(in: zs, at: t, duration: duration, scale: min(max(settings.maxZoom, 1.25), 4),
@@ -164,6 +166,20 @@ extension AppModel {
         edit { $0.zooms = nil }
         selectedZoomID = nil
     }
+
+    // MARK: Crop
+
+    var isCropped: Bool { edits.crop != nil }
+
+    /// Sets the crop in video pixels (nil = the whole recording). One undo step.
+    func setCrop(_ crop: PixelRect?) {
+        guard let project else { return }
+        let c = GlideProject.validCrop(crop, videoWidth: Double(project.manifest.videoWidth),
+                                       videoHeight: Double(project.manifest.videoHeight))
+        edit { $0.crop = c }
+    }
+
+    func resetCrop() { setCrop(nil) }
 
     // MARK: Trim
 

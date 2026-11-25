@@ -123,3 +123,16 @@ extension EventLog {
         return c
     }
 }
+
+extension EventLog {
+    /// A copy with every position moved by (dx, dy) (e.g. into a crop's coordinates).
+    public func translated(dx: Double, dy: Double) -> EventLog {
+        guard dx != 0 || dy != 0 else { return self }
+        var c = self
+        for i in c.mouse.indices { c.mouse[i].x += dx; c.mouse[i].y += dy }
+        for i in c.clicks.indices { c.clicks[i].x += dx; c.clicks[i].y += dy }
+        for i in c.scrolls.indices { c.scrolls[i].x += dx; c.scrolls[i].y += dy }
+        if let f = c.focusRects { c.focusRects = f.map { var r = $0; r.x += dx; r.y += dy; return r } }
+        return c
+    }
+}

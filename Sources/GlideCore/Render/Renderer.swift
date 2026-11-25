@@ -80,6 +80,9 @@ public final class Renderer {
     private let screenTex: MTLTexture
     private let srcW: Double
     private let srcH: Double
+    /// Size of the visible (cropped) part of the recording.
+    private var viewW: Double { plan.cropWidth ?? srcW }
+    private var viewH: Double { plan.cropHeight ?? srcH }
     private var cursorTextures: [String: MTLTexture] = [:]
     private let placeholderTexture: MTLTexture
     private var bgImage: (path: String, texture: MTLTexture)?
@@ -202,7 +205,7 @@ public final class Renderer {
 
     private func view(at t: Double, _ layout: CanvasLayout) -> View {
         let cam = plan.camera(at: t)
-        let vw = srcW / cam.scale, vh = srcH / cam.scale
+        let vw = viewW / cam.scale, vh = viewH / cam.scale
         let ox = cam.centerX - vw / 2, oy = cam.centerY - vh / 2
         let k = vw / layout.contentWidth
         var cxo = 0.0, cyo = 0.0
@@ -310,7 +313,7 @@ public final class Renderer {
     @discardableResult
     public func encode(time t: Double, into target: MTLTexture, commandBuffer cb: MTLCommandBuffer, seed: Int = 0) throws -> FrameStats {
         let W = Double(target.width), H = Double(target.height)
-        let layout = CanvasLayout.compute(canvasWidth: W, canvasHeight: H, inset: settings.inset, sourceWidth: srcW, sourceHeight: srcH)
+        let layout = CanvasLayout.compute(canvasWidth: W, canvasHeight: H, inset: settings.inset, sourceWidth: viewW, sourceHeight: viewH)
         let ls = min(W, H) / 1080.0
 
         // Upload a new source frame if the video advanced.

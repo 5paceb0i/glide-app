@@ -49,6 +49,7 @@ final class AppModel: ObservableObject {
     @Published var lastRenderSummary: String?
     /// The export dialog (output size, codec, frame rate) is open.
     @Published var showExportSheet = false
+    @Published var showCropSheet = false
     /// The last finished export and the inputs it was rendered from (to skip identical re-renders).
     var lastExport: (fingerprint: String, url: URL)?
     @Published var recordingStartedAt: Date?

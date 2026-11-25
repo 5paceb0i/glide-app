@@ -31,6 +31,7 @@ struct ContentView: View {
         .toolbarBackground(.visible, for: .windowToolbar)
         .background(WindowAccessor { model.attachMainWindow($0) })
         .sheet(isPresented: $model.showExportSheet) { ExportSheet().environmentObject(model).tint(Theme.accent) }
+        .sheet(isPresented: $model.showCropSheet) { CropSheet().environmentObject(model).tint(Theme.accent) }
         .onAppear {
             model.refreshPermissions()
             model.openMainWindowAction = { openWindow(id: "main") }
@@ -49,8 +50,12 @@ private struct MainPane: View {
             ZStack {
                 Theme.canvas
                 if model.project != nil {
-                    PreviewArea(preview: model.preview,
-                                aspect: Double(model.settings.outputWidth) / Double(model.settings.outputHeight))
+                    VStack(spacing: 0) {
+                        CanvasBar()
+                            .padding(.top, 12)
+                        PreviewArea(preview: model.preview,
+                                    aspect: Double(model.settings.outputWidth) / Double(model.settings.outputHeight))
+                    }
                 } else {
                     EmptyState()
                 }
@@ -259,6 +264,35 @@ private struct RenderProgress: View {
     }
 }
 
+/// Tools above the preview: crop (opens the crop modal) and, when cropped, reset.
+private struct CanvasBar: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { model.showCropSheet = true } label: {
+                Label(cropTitle, systemImage: "crop")
+            }
+            .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+            .help("Crop the recording")
+            if model.isCropped {
+                Button { withAnimation(Theme.hoverAnimation) { model.resetCrop() } } label: {
+                    Label("Reset Crop", systemImage: "arrow.counterclockwise")
+                }
+                .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                .help("Show the whole recording again")
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .animation(Theme.hoverAnimation, value: model.isCropped)
+    }
+
+    private var cropTitle: String {
+        guard let c = model.edits.crop else { return "Crop" }
+        return "Cropped · \(Int(c.width)) × \(Int(c.height))"
+    }
+}
+
 private struct PreviewArea: View {
     @ObservedObject var preview: PreviewController
     let aspect: Double
@@ -434,7 +468,7 @@ struct ExportSheet: View {
     }
 }
 
-private struct SheetLabel: View {
+struct SheetLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {

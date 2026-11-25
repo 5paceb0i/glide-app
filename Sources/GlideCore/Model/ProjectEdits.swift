@@ -13,12 +13,16 @@ public struct ProjectEdits: Codable, Equatable {
     public var speed: Double? = nil
     /// Audio track volumes 0…1 by kind ("system", "mic"); missing = 1.
     public var volumes: [String: Double]? = nil
+    /// Crop of the recording in video pixels (`nil` = the whole recording).
+    public var crop: PixelRect? = nil
 
-    public init(trimStart: Double = 0, trimEnd: Double? = nil, zooms: [ZoomSegment]? = nil, speed: Double? = nil) {
+    public init(trimStart: Double = 0, trimEnd: Double? = nil, zooms: [ZoomSegment]? = nil, speed: Double? = nil,
+                crop: PixelRect? = nil) {
         self.trimStart = trimStart
         self.trimEnd = trimEnd
         self.zooms = zooms
         self.speed = speed
+        self.crop = crop
     }
 
     public func volume(_ kind: String) -> Double { min(max(volumes?[kind] ?? 1, 0), 1) }
@@ -78,7 +82,23 @@ extension GlideProject {
         try enc.encode(edits).write(to: editsURL, options: .atomic)
     }
 
-    /// The zoom segments currently in effect: the user's, or the automatic ones.
+    /// The visible part of the recording in video pixels: the crop, validated, or the whole video.
+    public var cropRect: PixelRect {
+        let W = Double(manifest.videoWidth), H = Double(manifest.videoHeight)
+        return Self.validCrop(edits.crop, videoWidth: W, videoHeight: H) ?? PixelRect(minX: 0, minY: 0, maxX: W, maxY: H)
+    }
+
+    /// `crop` clamped to the video and rounded to whole pixels; nil if absent or too small (< 16 px)
+    /// or the whole video.
+    public static func validCrop(_ crop: PixelRect?, videoWidth W: Double, videoHeight H: Double) -> PixelRect? {
+        guard let c = crop else { return nil }
+        let r = PixelRect(minX: min(max(c.minX, 0), W).rounded(), minY: min(max(c.minY, 0), H).rounded(),
+                          maxX: min(max(c.maxX, 0), W).rounded(), maxY: min(max(c.maxY, 0), H).rounded())
+        guard r.width >= 16, r.height >= 16 else { return nil }
+        if r.minX == 0, r.minY == 0, r.maxX == W, r.maxY == H { return nil }
+        return r
+    }
+
     /// The zoom segments currently in effect (recording time): the user's, or the automatic ones.
     /// Automatic zooms are found on the sped-up timeline, so lead-in, hold and merge gaps are in
     /// output seconds and the zooms adapt to the clip speed.
@@ -86,22 +106,37 @@ extension GlideProject {
         if let z = edits.zooms { return z }
         guard settings.autoZoom else { return [] }
         let speed = edits.playbackSpeed
-        let W = Double(manifest.videoWidth), H = Double(manifest.videoHeight)
-        let events = self.events.onScreen(width: W, height: H).timeScaled(by: 1 / speed)
+        // Planned inside the crop (crop-local coordinates), then moved back to video pixels.
+        let crop = cropRect
+        let W = crop.width, H = crop.height
+        let events = self.events.translated(dx: -crop.minX, dy: -crop.minY).onScreen(width: W, height: H).timeScaled(by: 1 / speed)
         let segs = CameraPlanner.segments(points: CameraPlanner.activityPoints(events: events, screenWidth: W, screenHeight: H),
                                           screenWidth: W, screenHeight: H, settings: settings)
-        return EditOperations.normalized(segs.map { $0.timeScaled(by: speed) }, settings: settings, duration: manifest.duration)
+        return EditOperations.normalized(segs.map { $0.timeScaled(by: speed).translated(dx: crop.minX, dy: crop.minY) },
+                                         settings: settings, duration: manifest.duration)
     }
 
     /// The camera plan. Its tracks run on timeline time (recording time / speed); see `CameraPlan`.
     public func plan(settings: RenderSettings) -> CameraPlan {
         let speed = edits.playbackSpeed
-        var p = CameraPlanner.plan(events: events.timeScaled(by: 1 / speed),
-                                   screenWidth: Double(manifest.videoWidth), screenHeight: Double(manifest.videoHeight),
+        // The camera is planned inside the crop (crop-local coordinates); `origin` maps it back.
+        let crop = cropRect
+        let local = events.translated(dx: -crop.minX, dy: -crop.minY).timeScaled(by: 1 / speed)
+        var p = CameraPlanner.plan(events: local, screenWidth: crop.width, screenHeight: crop.height,
                                    duration: manifest.duration / speed, settings: settings,
-                                   manualSegments: edits.zooms?.map { $0.timeScaled(by: 1 / speed) })
-        p.segments = p.segments.map { $0.timeScaled(by: speed) }
+                                   manualSegments: edits.zooms?.map { $0.timeScaled(by: 1 / speed).translated(dx: -crop.minX, dy: -crop.minY) })
+        if edits.crop != nil {
+            // The cursor keeps moving outside the crop (where it's hidden) instead of sticking to its edge.
+            let W = Double(manifest.videoWidth), H = Double(manifest.videoHeight)
+            p.cursor = CursorSmoother.smooth(events: events.onScreen(width: W, height: H)
+                                                .translated(dx: -crop.minX, dy: -crop.minY).timeScaled(by: 1 / speed),
+                                             duration: manifest.duration / speed, settings: settings)
+        }
+        p.segments = p.segments.map { $0.timeScaled(by: speed).translated(dx: crop.minX, dy: crop.minY) }
         p.speed = speed
+        p.originX = crop.minX
+        p.originY = crop.minY
+        if edits.crop != nil { p.cropWidth = crop.width; p.cropHeight = crop.height }
         return p
     }
 }

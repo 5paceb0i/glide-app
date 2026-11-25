@@ -71,6 +71,15 @@ public struct ZoomSegment: Codable, Equatable, Identifiable {
         s.firstEvent *= k; s.lastEvent *= k; s.start *= k; s.end *= k
         return s
     }
+
+    /// A copy moved by (dx, dy) pixels.
+    public func translated(dx: Double, dy: Double) -> ZoomSegment {
+        guard dx != 0 || dy != 0 else { return self }
+        var s = self
+        s.centerX += dx; s.centerY += dy
+        s.bounds = PixelRect(minX: bounds.minX + dx, minY: bounds.minY + dy, maxX: bounds.maxX + dx, maxY: bounds.maxY + dy)
+        return s
+    }
 }
 
 public struct CameraPlan {
@@ -83,9 +92,23 @@ public struct CameraPlan {
     /// The (pre-spring) target the camera chases; useful for debugging.
     public var target: CameraTrack
     public var speed: Double = 1
+    /// The tracks are planned inside the crop; this is the crop's top-left in video pixels.
+    public var originX = 0.0
+    public var originY = 0.0
+    /// Size of the crop the camera moves within (nil = the whole video).
+    public var cropWidth: Double? = nil
+    public var cropHeight: Double? = nil
 
-    public func camera(at recordingTime: Double) -> CameraState { camera.sample(at: recordingTime / speed) }
-    public func cursor(at recordingTime: Double) -> (x: Double, y: Double) { cursor.sample(at: recordingTime / speed) }
+    /// Camera and cursor in video pixels.
+    public func camera(at recordingTime: Double) -> CameraState {
+        var c = camera.sample(at: recordingTime / speed)
+        c.centerX += originX; c.centerY += originY
+        return c
+    }
+    public func cursor(at recordingTime: Double) -> (x: Double, y: Double) {
+        let c = cursor.sample(at: recordingTime / speed)
+        return (c.x + originX, c.y + originY)
+    }
 }
 
 public enum CameraPlanner {
