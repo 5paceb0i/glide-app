@@ -69,7 +69,7 @@ public struct RenderSettings: Codable, Equatable {
     public var showWebcam = true
     /// "topLeft" | "topRight" | "bottomLeft" | "bottomRight"
     public var webcamPosition = "bottomRight"
-    /// "circle" | "square" (rounded) | "landscape" (16:9, rounded)
+    /// "circle" | "squircle" | "square" (rounded) | "landscape" (16:9, rounded)
     public var webcamShape = "circle"
     /// Bubble height as a fraction of the canvas's shorter side.
     public var webcamSize = 0.24

@@ -407,13 +407,14 @@ private struct CameraTab: View {
     }
 }
 
-/// Three tiles drawing the bubble shapes.
+/// Tiles drawing the bubble shapes.
 private struct WebcamShapePicker: View {
     @Binding var selection: String
 
     var body: some View {
         HStack(spacing: 8) {
             tile("circle", "Circle")
+            tile("squircle", "Squircle")
             tile("square", "Rounded")
             tile("landscape", "Landscape")
         }
@@ -439,6 +440,7 @@ private struct ShapeTile: View {
                 Group {
                     switch shape {
                     case "circle": Circle().frame(width: 22, height: 22)
+                    case "squircle": Squircle().frame(width: 22, height: 22)
                     case "landscape": RoundedRectangle(cornerRadius: 4).frame(width: 34, height: 20)
                     default: RoundedRectangle(cornerRadius: 5).frame(width: 22, height: 22)
                     }
@@ -528,9 +530,27 @@ private struct CornerTarget: View {
     private var bubble: AnyShape {
         switch shape {
         case "circle": return AnyShape(Circle())
+        case "squircle": return AnyShape(Squircle())
         case "landscape": return AnyShape(RoundedRectangle(cornerRadius: 5))
         default: return AnyShape(RoundedRectangle(cornerRadius: 6))
         }
+    }
+}
+
+/// Superellipse |x|^5 + |y|^5 = 1, matching the rendered squircle bubble.
+struct Squircle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let n = 5.0, steps = 96
+        for i in 0...steps {
+            let t = Double(i) / Double(steps) * 2 * .pi
+            let c = cos(t), s = sin(t)
+            let x = copysign(pow(abs(c), 2 / n), c), y = copysign(pow(abs(s), 2 / n), s)
+            let pt = CGPoint(x: rect.midX + x * rect.width / 2, y: rect.midY + y * rect.height / 2)
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        p.closeSubpath()
+        return p
     }
 }
 

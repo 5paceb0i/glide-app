@@ -62,6 +62,23 @@ static float roundedRectSDF(float2 p, float4 r, float rad) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
 }
 
+/// Signed distance (px, first-order) to a superellipse |x|^n + |y|^n = 1 filling rect `r`:
+/// a squircle when the rect is square.
+static float squircleSDF(float2 p, float4 r, float n) {
+    float2 h = r.zw * 0.5;
+    float2 a = max(abs(p - (r.xy + h)) / h, 1e-4);
+    float2 an = pow(a, float2(n));
+    float N = pow(an.x + an.y, 1.0 / n);
+    // |grad N| in px: (a^(n-1) / N^(n-1)) / h per axis.
+    float2 g = pow(a / N, float2(n - 1.0)) / h;
+    return (N - 1.0) / max(length(g), 1e-6);
+}
+
+/// Webcam bubble outline: a negative radius means squircle.
+static float camSDF(float2 p, float4 r, float rad) {
+    return rad < 0.0 ? squircleSDF(p, r, 5.0) : roundedRectSDF(p, r, rad);
+}
+
 static float hash12(float2 p) {
     float3 p3 = fract(float3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
@@ -225,10 +242,10 @@ fragment float4 glideFragment(VOut in [[stage_in]],
     // Webcam bubble (over everything; not motion-blurred: it doesn't move with the camera).
     if (u.camInfo.x > 0.5) {
         float CR = max(u.camInfo.z, 1.0);
-        float csd = roundedRectSDF(p - float2(0.0, CR * 0.25), u.camRect, u.camInfo.y);
+        float csd = camSDF(p - float2(0.0, CR * 0.25), u.camRect, u.camInfo.y);
         float csh = 1.0 - smoothstep(-0.35 * CR, CR, csd);
         col *= 1.0 - u.camInfo.w * csh * csh;
-        float cd = roundedRectSDF(p, u.camRect, u.camInfo.y);
+        float cd = camSDF(p, u.camRect, u.camInfo.y);
         float ccov = clamp(0.5 - cd, 0.0, 1.0);
         if (ccov > 0.0) {
             float2 q = (p - u.camRect.xy) / u.camRect.zw;

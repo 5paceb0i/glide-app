@@ -422,7 +422,11 @@ public final class Renderer {
             let left = settings.webcamPosition.hasSuffix("Left"), top = settings.webcamPosition.hasPrefix("top")
             let x = left ? m : W - m - w, y = top ? m : H - m - h
             u.camRect = SIMD4(Float(x), Float(y), Float(w), Float(h))
-            let radius = settings.webcamShape == "circle" ? h / 2 : h * 0.16
+            let radius = switch settings.webcamShape {
+            case "circle": h / 2
+            case "squircle": -1.0 // the shader draws a superellipse
+            default: h * 0.16
+            }
             u.camInfo = SIMD4(1, Float(radius), Float(28 * ls), Float(0.45))
             // Centre crop of the camera image to the bubble's aspect.
             let ca = Double(cam.width) / Double(cam.height)
