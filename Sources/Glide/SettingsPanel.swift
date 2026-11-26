@@ -159,7 +159,8 @@ private struct TabBar: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 8)
+        // No bottom padding: tabs reach the divider so the selected marker can sit on it.
+        .padding(.top, 8)
         .frame(maxWidth: .infinity)
         // The strip itself is the container: tabs sit directly on its colour.
         .background(Theme.canvas.opacity(0.6))
@@ -187,12 +188,10 @@ private struct TabButton: View {
                     RoundedRectangle(cornerRadius: 8).fill(Theme.hover)
                 }
             }
-            .overlay(alignment: .bottom) {
+            .padding(.bottom, 8)
+            .background {
                 if selected {
-                    TabGlowLine()
-                        .matchedGeometryEffect(id: "tab", in: ns)
-                        // Sit on the divider under the strip (which pads the tabs by 8).
-                        .offset(y: 8)
+                    TabMarker().matchedGeometryEffect(id: "tab", in: ns)
                 }
             }
             .contentShape(Rectangle())
@@ -204,32 +203,59 @@ private struct TabButton: View {
     }
 }
 
-/// The selected tab's marker: a bright violet line with a soft glow rising from it, in the style
-/// of the export progress bar's leading edge.
-private struct TabGlowLine: View {
+/// The selected tab's marker, in the style of the export progress bar: a bright violet line on the
+/// divider, a glow and a dithered pixel wash rising from it. Clipped to the tab, so nothing spills
+/// below the line.
+private struct TabMarker: View {
     @Environment(\.colorScheme) private var scheme
     private static let violet = Color(red: 0xA7 / 255.0, green: 0x72 / 255.0, blue: 1)
     private static let lavender = Color(red: 0xD4 / 255.0, green: 0xC6 / 255.0, blue: 1)
+    private static let bayer: [[Double]] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
     var body: some View {
         let dark = scheme == .dark
         ZStack(alignment: .bottom) {
-            // Glow: a flattened ellipse centred on the line, blurred so it fades upward.
+            // Wash: a tint fading up from the line.
+            LinearGradient(colors: [Self.violet.opacity(dark ? 0.16 : 0.12), Self.violet.opacity(0)],
+                           startPoint: .bottom, endPoint: .top)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3),
+                                             .init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                                     startPoint: .leading, endPoint: .trailing))
+            // Dither: a pixel grid that thins out with height (ordered 4×4, like the progress bar).
+            Canvas { ctx, size in
+                let pitch: CGFloat = 3, dot: CGFloat = 1.5
+                let cols = Int(size.width / pitch), rows = Int(size.height / pitch)
+                let x0 = (size.width - CGFloat(cols) * pitch) / 2
+                for r in 0..<rows {
+                    let fromLine = Double(r) / Double(max(rows - 1, 1)) // 0 at the line, 1 at the top
+                    let density = pow(1 - fromLine, 2.2) * 0.75
+                    let y = size.height - CGFloat(r + 1) * pitch
+                    for c in 0..<cols {
+                        // Fade toward the tab's sides too, so the pixels gather over the line's centre.
+                        let u = (Double(c) + 0.5) / Double(cols) * 2 - 1
+                        let d = density * (1 - pow(abs(u), 3))
+                        guard (Self.bayer[r % 4][c % 4] + 0.5) / 16 < d else { continue }
+                        ctx.fill(Path(CGRect(x: x0 + CGFloat(c) * pitch, y: y, width: dot, height: dot)),
+                                 with: .color(Self.violet.opacity(dark ? 0.5 : 0.4)))
+                    }
+                }
+            }
+            // Glow: an ellipse centred on the line; the clip below keeps only its upper half.
             Ellipse()
-                .fill(Self.violet.opacity(dark ? 0.55 : 0.4))
-                .frame(height: 14)
-                .padding(.horizontal, 10)
+                .fill(Self.violet.opacity(dark ? 0.6 : 0.45))
+                .frame(height: 16)
+                .padding(.horizontal, 8)
                 .blur(radius: 7)
-                .offset(y: 7)
+                .offset(y: 8)
             Capsule()
                 .fill(LinearGradient(colors: [Self.violet.opacity(0), dark ? Self.lavender : Self.violet,
                                               Self.violet.opacity(0)],
                                      startPoint: .leading, endPoint: .trailing))
                 .frame(height: 2)
                 .shadow(color: Self.violet.opacity(0.8), radius: 3)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 4)
         }
-        .frame(height: 2, alignment: .bottom)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
         .allowsHitTesting(false)
     }
 }
