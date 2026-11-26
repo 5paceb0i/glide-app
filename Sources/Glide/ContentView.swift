@@ -15,9 +15,12 @@ struct ContentView: View {
                     HSplitView {
                         MainPane()
                             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
-                        SettingsPanel()
-                            .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 1) }
-                            .frame(minWidth: 300, idealWidth: 330, maxWidth: 400)
+                        // Settings only make sense with a project open; the start screen gets the full width.
+                        if model.project != nil {
+                            SettingsPanel()
+                                .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 1) }
+                                .frame(minWidth: 300, idealWidth: 330, maxWidth: 400)
+                        }
                     }
                 }
             } else {
