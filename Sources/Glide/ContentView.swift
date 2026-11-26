@@ -190,16 +190,11 @@ private struct EmptyState: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(LinearGradient(colors: [Theme.accent.opacity(0.35), Theme.record.opacity(0.25)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 84, height: 84)
-                    .blur(radius: 0.5)
-                Image(systemName: "record.circle")
-                    .font(.system(size: 36, weight: .light))
-                    .foregroundStyle(.white)
-            }
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 96, height: 96)
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
             .scaleEffect(appeared ? 1 : 0.9)
             VStack(spacing: 6) {
                 Text("Record something great")
@@ -220,6 +215,8 @@ private struct EmptyState: View {
             Text("⌘N to record · ⌘⇧2 to stop · saved to ~/Movies/Glide")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textMuted.opacity(0.8))
+            RecentProjectsTable()
+                .padding(.top, 24)
         }
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 8)

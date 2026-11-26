@@ -218,6 +218,10 @@ final class AppModel: ObservableObject {
         panel.prompt = "Open"
         panel.message = "Choose a .glide project folder"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        openProject(at: url)
+    }
+
+    func openProject(at url: URL) {
         do {
             openInEditor(try GlideProject.load(from: url))
         } catch {
@@ -236,6 +240,7 @@ final class AppModel: ObservableObject {
             }
         }
         self.project = project
+        RecentProjects.noteOpened(project.url)
         outputURL = nil
         resetEditingState(edits: project.edits)
         if case .failed = phase { phase = .idle }
