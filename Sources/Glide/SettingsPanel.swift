@@ -80,19 +80,21 @@ struct SettingsPanel: View {
                     case .camera: CameraTab()
                     case .audio: AudioTab()
                     }
+                    // Scrolls with the settings, after the last card, rather than sitting in a band
+                    // below the scroll view that cuts the cards off.
+                    if tab != .audio {
+                        Button { reset(tab) } label: { Label("Reset \(tab.title)", systemImage: "arrow.counterclockwise") }
+                            .buttonStyle(GlideButtonStyle(kind: .secondary))
+                            .help("Restore the default \(tab.title.lowercased()) settings")
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 4)
+                    }
                 }
                 .padding(12)
                 .id(tab)
                 .transition(.opacity)
             }
             .animation(.easeOut(duration: 0.15), value: tab)
-            if tab != .audio {
-                Button { reset(tab) } label: { Label("Reset \(tab.title)", systemImage: "arrow.counterclockwise") }
-                    .buttonStyle(GlideButtonStyle(kind: .secondary))
-                    .help("Restore the default \(tab.title.lowercased()) settings")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            }
         }
     }
 
