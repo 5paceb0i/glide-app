@@ -62,7 +62,6 @@ private struct SourceToggle: View {
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(on ? Theme.accent.opacity(hovering ? 0.88 : 1) : hovering ? Theme.hover : Theme.pressed.opacity(0.6)))
                 .overlay(Circle().strokeBorder(on ? Color.white.opacity(0.15) : Theme.border))
-                .scaleEffect(hovering ? 1.06 : 1)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

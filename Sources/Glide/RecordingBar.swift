@@ -507,7 +507,7 @@ private struct SolidRedBody: View {
                 .brightness(configuration.isPressed ? -0.12 : hovering ? 0.06 : 0))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.18)))
             .shadow(color: Theme.record.opacity(hovering ? 0.6 : 0.35), radius: hovering ? 14 : 6, y: 3)
-            .scaleEffect(configuration.isPressed ? 0.96 : hovering ? 1.04 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .contentShape(RoundedRectangle(cornerRadius: 10))
             .hoverState($hovering)
             .animation(Theme.pressAnimation, value: configuration.isPressed)

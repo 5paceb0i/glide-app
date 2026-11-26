@@ -229,7 +229,6 @@ private struct TrimHandle: View {
             .fill(hovering || origin != nil ? Color.white : Theme.clip)
             .overlay(Capsule().fill(hovering || origin != nil ? Theme.clip : .white.opacity(0.9)).frame(width: 2, height: 12))
             .frame(width: 10, height: height)
-            .scaleEffect(x: hovering ? 1.15 : 1, y: 1)
             .shadow(color: .black.opacity(hovering ? 0.35 : 0), radius: 3)
             // Wider invisible grab area, extending away from the kept range.
             .padding(leading ? .leading : .trailing, 6)

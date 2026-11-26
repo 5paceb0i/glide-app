@@ -324,10 +324,9 @@ private struct Swatch: View {
             MeshSwatch(preset: preset)
                 .aspectRatio(1.3, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
+                // Hover brightens the border; nothing grows or moves.
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(hovering && !selected ? Color.primary.opacity(0.35) : Theme.border))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent, lineWidth: 2).padding(-2.5).opacity(selected ? 1 : 0))
-                .scaleEffect(hovering && !selected ? 1.08 : 1)
-                .shadow(color: .black.opacity(hovering ? 0.3 : 0), radius: 4, y: 2)
         }
         .buttonStyle(.plain)
         .hoverState($hovering)

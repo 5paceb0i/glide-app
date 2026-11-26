@@ -390,7 +390,6 @@ struct TransportBar: View {
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(Theme.accent.opacity(hoveringPlay ? 0.88 : 1)))
                     .shadow(color: Theme.accent.opacity(hoveringPlay ? 0.45 : 0.2), radius: hoveringPlay ? 8 : 4, y: 2)
-                    .scaleEffect(hoveringPlay ? 1.05 : 1)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
