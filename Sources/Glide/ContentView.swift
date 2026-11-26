@@ -406,10 +406,8 @@ struct TransportBar: View {
             }
             .font(.system(size: 12, weight: .regular).monospacedDigit())
 
-            Slider(value: Binding(get: { preview.currentTime }, set: { preview.seek(to: $0) }),
-                   in: preview.range.start...max(preview.range.end, preview.range.start + 0.01))
-                .controlSize(.small)
-                .pointerCursor()
+            FieldSlider(value: Binding(get: { preview.currentTime }, set: { preview.seek(to: $0) }),
+                        range: preview.range.start...max(preview.range.end, preview.range.start + 0.01), height: 22)
                 .disabled(!preview.isLoaded)
         }
     }

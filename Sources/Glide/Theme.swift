@@ -317,7 +317,8 @@ private struct RowToggle: View {
     }
 }
 
-/// Title + value pill above a slider.
+/// A labelled slider drawn as a field: the title on the left, the value on the right, and a violet
+/// fill up to a vertical line marking the value. Drag anywhere in the field to set it.
 struct SettingSlider: View {
     let title: String
     @Binding var value: Double
@@ -327,16 +328,98 @@ struct SettingSlider: View {
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title).font(.system(size: 12.5))
-                Spacer()
-                ValuePill(text: String(format: format, value * scale))
+        FieldSlider(value: $value, range: range, title: title, valueText: String(format: format, value * scale),
+                    onEditingChanged: onEditingChanged)
+    }
+}
+
+/// The field slider itself. Without a title or value text it's a plain scrubber (the playback bar).
+struct FieldSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var title: String? = nil
+    var valueText: String? = nil
+    var height: CGFloat = 30
+    var onEditingChanged: (Bool) -> Void = { _ in }
+
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+    @State private var dragging = false
+
+    private static let violet = Color(red: 0xA7 / 255.0, green: 0x72 / 255.0, blue: 1)
+    private static let lavender = Color(red: 0xD4 / 255.0, green: 0xC6 / 255.0, blue: 1)
+
+    private var fraction: Double {
+        let span = range.upperBound - range.lowerBound
+        return span > 0 ? min(max((value - range.lowerBound) / span, 0), 1) : 0
+    }
+
+    var body: some View {
+        let active = enabled && (hovering || dragging)
+        GeometryReader { geo in
+            let w = geo.size.width
+            let x = min(max(fraction * w, 1), w - 1)
+            ZStack(alignment: .leading) {
+                Theme.canvas.opacity(0.6)
+                // Fill up to the value.
+                LinearGradient(colors: [Theme.accent.opacity(0.04), Theme.accent.opacity(dragging ? 0.3 : active ? 0.22 : 0.16)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: x)
+                // The value line, glowing while hovered or dragged.
+                Rectangle()
+                    .fill(active ? Self.lavender : Color.primary.opacity(0.7))
+                    .frame(width: 2)
+                    .shadow(color: Self.violet.opacity(active ? 0.9 : 0), radius: 4)
+                    .offset(x: x - 1)
+                if title != nil || valueText != nil {
+                    HStack(spacing: 8) {
+                        if let title {
+                            Text(title).font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.9)).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        if let valueText {
+                            Text(valueText).font(.system(size: 12).monospacedDigit())
+                                .foregroundStyle(active ? Color.primary : Theme.textMuted).lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                }
             }
-            Slider(value: $value, in: range, onEditingChanged: onEditingChanged)
-                .controlSize(.small)
-                .pointerCursor()
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(dragging ? Theme.accent.opacity(0.6) : hovering && enabled ? Color.primary.opacity(0.16) : Theme.border))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    if !dragging { dragging = true; onEditingChanged(true) }
+                    set(g.location.x / max(w, 1))
+                }
+                .onEnded { _ in
+                    dragging = false
+                    onEditingChanged(false)
+                })
         }
+        .frame(height: height)
+        .opacity(enabled ? 1 : 0.45)
+        .animation(Theme.hoverAnimation, value: active)
+        .animation(Theme.hoverAnimation, value: dragging)
+        .hoverState($hovering)
+        .resizeCursor()
+        .accessibilityElement()
+        .accessibilityLabel(title ?? "Slider")
+        .accessibilityValue(valueText ?? "\(Int(fraction * 100)) percent")
+        .accessibilityAdjustableAction { dir in
+            switch dir {
+            case .increment: set(fraction + 0.05)
+            case .decrement: set(fraction - 0.05)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func set(_ f: Double) {
+        let f = min(max(f, 0), 1)
+        value = range.lowerBound + f * (range.upperBound - range.lowerBound)
     }
 }
 
