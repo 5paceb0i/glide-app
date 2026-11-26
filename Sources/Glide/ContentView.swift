@@ -233,14 +233,13 @@ private struct RenderProgress: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Exporting").font(.system(size: 14, weight: .medium))
-                Spacer()
-                Text("\(Int(progress * 100))%").font(.system(size: 13, weight: .regular).monospacedDigit())
-                    .foregroundStyle(Theme.textMuted)
+            Text("Exporting").font(.system(size: 14, weight: .medium))
+            ZStack(alignment: .bottomTrailing) {
+                RaceNumber(progress: progress)
+                    .offset(x: 2, y: -12) // the bar runs through the lower third of the digits
+                DitherProgressBar(progress: progress)
+                    .padding(.bottom, 6)
             }
-            DitherProgressBar(progress: progress)
-                .padding(.top, 22)
             HStack {
                 Spacer()
                 Button("Cancel") { model.cancelExport() }

@@ -197,3 +197,50 @@ private struct DitherCanvas: View, Animatable {
         }
     }
 }
+
+/// The export percentage as a big, faint racing number: heavy, wide, slanted, cut through with
+/// speed lines. Sits behind the progress bar.
+struct RaceNumber: View {
+    let progress: Double
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let value = Int((min(max(progress, 0), 1) * 100).rounded(.down))
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text("\(value)")
+                .font(.system(size: 76, weight: .black).width(.expanded).monospacedDigit())
+                .contentTransition(.numericText(value: Double(value)))
+            Text("%")
+                .font(.system(size: 30, weight: .black).width(.expanded))
+        }
+        .kerning(-2)
+        // Racing slant. The expanded black weight has no italic, so skew it (about the baseline area).
+        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.22, d: 1, tx: 16, ty: 0))
+        .foregroundStyle(LinearGradient(colors: scheme == .dark
+                                            ? [Color(red: 0.49, green: 0.36, blue: 1), Color(red: 0.86, green: 0.8, blue: 1)]
+                                            : [Color(red: 0.42, green: 0.3, blue: 0.96), Color(red: 0.65, green: 0.45, blue: 1)],
+                                        startPoint: .bottomLeading, endPoint: .topTrailing))
+        .mask(SpeedLines())
+        .opacity(scheme == .dark ? 0.2 : 0.16)
+        .fixedSize()
+        .animation(.snappy(duration: 0.3), value: value)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Horizontal racing stripes: solid with thin gaps that widen towards the bottom.
+private struct SpeedLines: View {
+    var body: some View {
+        Canvas { ctx, size in
+            var y: CGFloat = 0, i = 0
+            while y < size.height {
+                let k = y / max(size.height, 1)
+                let gap: CGFloat = k < 0.45 ? 0 : 1 + 2.5 * (k - 0.45) / 0.55
+                let band: CGFloat = 5
+                ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: band)), with: .color(.black))
+                y += band + gap
+                i += 1
+            }
+        }
+    }
+}
