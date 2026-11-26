@@ -95,11 +95,11 @@ private struct DitherCanvas: View, Animatable {
         let faint = dark ? Color.white.opacity(0.07) : Color.black.opacity(0.07)
         var grid = Path()
         for r in 0..<rows {
-            for c in 0..<cols where ox + CGFloat(c) * pitch > edge {
+            for c in 0..<cols {
                 grid.addRect(CGRect(x: ox + CGFloat(c) * pitch + 0.5, y: oy + CGFloat(r) * pitch + 0.5, width: 1, height: 1))
             }
         }
-        track.fill(grid, with: .color(faint))
+        if fill <= 0.5 { track.fill(grid, with: .color(faint)) }
 
         if fill > 0.5 {
             // A soft gradient wash under the dots, brightening to the right.
@@ -109,6 +109,9 @@ private struct DitherCanvas: View, Animatable {
                                  .init(color: Self.rgb(Self.accent, dark ? 0.16 : 0.12), location: 0.6),
                                  .init(color: Self.rgb(Self.violet, dark ? 0.42 : 0.3), location: 1)]),
                 startPoint: CGPoint(x: wash.minX, y: 0), endPoint: CGPoint(x: wash.maxX, y: 0)))
+            // A light, even tint over the whole filled part, then the grid on top of it all.
+            track.fill(Path(wash), with: .color(Self.rgb(Self.violet, dark ? 0.1 : 0.09)))
+            track.fill(grid, with: .color(faint))
 
             // Dithered dots: ordered dither near the edge (solid at it), dissolving into random,
             // flickering dither further back, with occasional sparks so the tail never looks empty.
