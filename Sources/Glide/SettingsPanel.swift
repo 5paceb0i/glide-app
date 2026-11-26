@@ -80,21 +80,30 @@ struct SettingsPanel: View {
                     case .camera: CameraTab()
                     case .audio: AudioTab()
                     }
-                    // Scrolls with the settings, after the last card, rather than sitting in a band
-                    // below the scroll view that cuts the cards off.
-                    if tab != .audio {
-                        Button { reset(tab) } label: { Label("Reset \(tab.title)", systemImage: "arrow.counterclockwise") }
-                            .buttonStyle(GlideButtonStyle(kind: .secondary))
-                            .help("Restore the default \(tab.title.lowercased()) settings")
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 4)
-                    }
                 }
                 .padding(12)
+                // Room to scroll the last card clear of the pinned Reset button.
+                .padding(.bottom, tab != .audio ? 52 : 0)
                 .id(tab)
                 .transition(.opacity)
             }
             .animation(.easeOut(duration: 0.15), value: tab)
+            // Pinned to the bottom over the scrolling cards, which fade out beneath it.
+            .overlay(alignment: .bottom) {
+                if tab != .audio {
+                    Button { reset(tab) } label: { Label("Reset \(tab.title)", systemImage: "arrow.counterclockwise") }
+                        .buttonStyle(GlideButtonStyle(kind: .secondary))
+                        .help("Restore the default \(tab.title.lowercased()) settings")
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 28)
+                        .padding(.bottom, 12)
+                        .background(
+                            LinearGradient(stops: [.init(color: Theme.surface.opacity(0), location: 0),
+                                                   .init(color: Theme.surface, location: 0.55)],
+                                           startPoint: .top, endPoint: .bottom)
+                                .allowsHitTesting(false))
+                }
+            }
         }
     }
 
