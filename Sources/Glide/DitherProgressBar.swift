@@ -7,9 +7,9 @@ struct DitherProgressBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
-    static let barHeight: CGFloat = 20
+    static let barHeight: CGFloat = 30
     /// Room drawn outside the bar: above for the embers, around it for the glow.
-    static let rise: CGFloat = 30, side: CGFloat = 16, below: CGFloat = 10
+    static let rise: CGFloat = 40, side: CGFloat = 20, below: CGFloat = 12
 
     var body: some View {
         Color.clear
@@ -78,7 +78,7 @@ private struct DitherCanvas: View, Animatable {
     private func draw(_ ctx: inout GraphicsContext, _ size: CGSize) {
         let S = DitherProgressBar.self
         let bar = CGRect(x: S.side, y: S.rise, width: size.width - 2 * S.side, height: S.barHeight)
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous).path(in: bar)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous).path(in: bar)
         let edge = bar.minX + bar.width * progress
         let fill = edge - bar.minX
         let hi = dark ? Self.white : Self.accent // brightest colour, at the edge
@@ -161,7 +161,7 @@ private struct DitherCanvas: View, Animatable {
             let pulse = 0.85 + 0.15 * sin(t * 3.2)
             var glow = ctx
             glow.addFilter(.blur(radius: 9))
-            glow.fill(Path(ellipseIn: CGRect(x: edge - 22, y: bar.minY - 6, width: 30, height: bar.height + 12)),
+            glow.fill(Path(ellipseIn: CGRect(x: edge - 28, y: bar.minY - 8, width: 38, height: bar.height + 16)),
                       with: .color(Self.rgb(Self.violet, (dark ? 0.55 : 0.4) * pulse)))
             var core = ctx
             core.addFilter(.blur(radius: 3))
@@ -209,8 +209,8 @@ struct RaceNumber: View {
         var drop: CGFloat = 0 // vertical nudge so the bar crosses the lower third of the digits
 
         static let sfExpanded = Style(name: nil, size: 76, skew: 0.22)
-        static let futuraCondensed = Style(name: "Futura-CondensedExtraBold", size: 88, skew: 0.2, drop: 12)
-        static let avenirCondensed = Style(name: "AvenirNextCondensed-HeavyItalic", size: 88, skew: 0, drop: 14)
+        static let futuraCondensed = Style(name: "Futura-CondensedExtraBold", size: 124, skew: 0.2, drop: 18)
+        static let avenirCondensed = Style(name: "AvenirNextCondensed-HeavyItalic", size: 124, skew: 0, drop: 20)
         static let current = futuraCondensed
     }
 

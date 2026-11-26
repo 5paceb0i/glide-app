@@ -232,26 +232,27 @@ private struct RenderProgress: View {
     let progress: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Exporting").font(.system(size: 14, weight: .medium))
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Exporting").font(.system(size: 16, weight: .medium))
             ZStack(alignment: .bottomTrailing) {
                 RaceNumber(progress: progress)
-                    .offset(x: 2, y: -12) // the bar runs through the lower third of the digits
+                    .offset(x: 2, y: 16) // the bar runs through the lower third of the digits
                 DitherProgressBar(progress: progress)
-                    .padding(.bottom, 6)
+                    .padding(.bottom, 8)
             }
+            .padding(.top, -12) // the number's line box has empty space above the digits
             HStack {
                 Spacer()
                 Button("Cancel") { model.cancelExport() }
-                    .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                    .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
                     .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(18)
-        .frame(width: 320)
-        .background(RoundedRectangle(cornerRadius: 14).fill(.regularMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border))
-        .shadow(color: .black.opacity(0.3), radius: 20, y: 8)
+        .padding(24)
+        .frame(width: 460)
+        .background(RoundedRectangle(cornerRadius: 18).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.border))
+        .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
     }
 }
 
