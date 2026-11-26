@@ -148,29 +148,47 @@ struct SettingsPanel: View {
 /// Icon tabs with a sliding highlight.
 private struct TabBar: View {
     @Binding var selection: InspectorTab
-    @Namespace private var ns
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(InspectorTab.allCases) { t in
-                TabButton(tab: t, selected: selection == t, ns: ns) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection = t }
+                TabButton(tab: t, selected: selection == t) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { selection = t }
                 }
             }
         }
         .padding(.horizontal, 8)
-        // No bottom padding: tabs reach the divider so the selected marker can sit on it.
+        // No bottom padding: tabs reach the divider so the marker's line can sit on it.
         .padding(.top, 8)
         .frame(maxWidth: .infinity)
+        // One marker for the whole strip, placed over the selected tab's content, so a change of tab
+        // slides it (and resizes it to the new label) rather than fading one out and another in.
+        .backgroundPreferenceValue(SelectedTabBounds.self) { anchor in
+            GeometryReader { proxy in
+                if let anchor {
+                    let r = proxy[anchor]
+                    TabMarker()
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                }
+            }
+        }
         // The strip itself is the container: tabs sit directly on its colour.
         .background(Theme.canvas.opacity(0.6))
+    }
+}
+
+/// Bounds of the selected tab's content (icon + label, down to the divider).
+private struct SelectedTabBounds: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>?
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }
 
 private struct TabButton: View {
     let tab: InspectorTab
     let selected: Bool
-    let ns: Namespace.ID
     let action: () -> Void
     @State private var hovering = false
 
@@ -181,17 +199,14 @@ private struct TabButton: View {
                 Text(tab.title).font(.system(size: 9.5, weight: .regular)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(selected ? Color.primary : hovering ? Color.primary.opacity(0.85) : Theme.textMuted)
+            .padding(.top, 7)
+            .padding(.bottom, 7 + 8)
+            .padding(.horizontal, 2)
+            .anchorPreference(key: SelectedTabBounds.self, value: .bounds) { selected ? $0 : nil }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
-            .background {
+            .background(alignment: .top) {
                 if hovering && !selected {
-                    RoundedRectangle(cornerRadius: 8).fill(Theme.hover)
-                }
-            }
-            .padding(.bottom, 8)
-            .background {
-                if selected {
-                    TabMarker().matchedGeometryEffect(id: "tab", in: ns)
+                    RoundedRectangle(cornerRadius: 8).fill(Theme.hover).padding(.bottom, 8)
                 }
             }
             .contentShape(Rectangle())
@@ -203,59 +218,41 @@ private struct TabButton: View {
     }
 }
 
-/// The selected tab's marker, in the style of the export progress bar: a bright violet line on the
-/// divider, a glow and a dithered pixel wash rising from it. Clipped to the tab, so nothing spills
-/// below the line.
+/// The selected tab's marker, in the style of the export progress bar's leading edge: a bright violet
+/// line on the divider, as wide as the tab's content, with a glow and a faint wash rising from it.
+/// Clipped at the line, so nothing spills below it.
 private struct TabMarker: View {
     @Environment(\.colorScheme) private var scheme
     private static let violet = Color(red: 0xA7 / 255.0, green: 0x72 / 255.0, blue: 1)
     private static let lavender = Color(red: 0xD4 / 255.0, green: 0xC6 / 255.0, blue: 1)
-    private static let bayer: [[Double]] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
     var body: some View {
         let dark = scheme == .dark
         ZStack(alignment: .bottom) {
-            // Wash: a tint fading up from the line.
+            // Wash: a tint fading up from the line and out at the sides.
             LinearGradient(colors: [Self.violet.opacity(dark ? 0.16 : 0.12), Self.violet.opacity(0)],
                            startPoint: .bottom, endPoint: .top)
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3),
-                                             .init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.25),
+                                             .init(color: .black, location: 0.75), .init(color: .clear, location: 1)],
                                      startPoint: .leading, endPoint: .trailing))
-            // Dither: a pixel grid that thins out with height (ordered 4×4, like the progress bar).
-            Canvas { ctx, size in
-                let pitch: CGFloat = 3, dot: CGFloat = 1.5
-                let cols = Int(size.width / pitch), rows = Int(size.height / pitch)
-                let x0 = (size.width - CGFloat(cols) * pitch) / 2
-                for r in 0..<rows {
-                    let fromLine = Double(r) / Double(max(rows - 1, 1)) // 0 at the line, 1 at the top
-                    let density = pow(1 - fromLine, 2.2) * 0.75
-                    let y = size.height - CGFloat(r + 1) * pitch
-                    for c in 0..<cols {
-                        // Fade toward the tab's sides too, so the pixels gather over the line's centre.
-                        let u = (Double(c) + 0.5) / Double(cols) * 2 - 1
-                        let d = density * (1 - pow(abs(u), 3))
-                        guard (Self.bayer[r % 4][c % 4] + 0.5) / 16 < d else { continue }
-                        ctx.fill(Path(CGRect(x: x0 + CGFloat(c) * pitch, y: y, width: dot, height: dot)),
-                                 with: .color(Self.violet.opacity(dark ? 0.5 : 0.4)))
-                    }
-                }
-            }
-            // Glow: an ellipse centred on the line; the clip below keeps only its upper half.
+            // Glow: an ellipse centred on the line; the clip keeps only its upper half.
             Ellipse()
                 .fill(Self.violet.opacity(dark ? 0.6 : 0.45))
                 .frame(height: 16)
-                .padding(.horizontal, 8)
                 .blur(radius: 7)
                 .offset(y: 8)
+            // The line: full strength across the content, tapering only at the very ends.
+            let core = dark ? Self.lavender : Self.violet
             Capsule()
-                .fill(LinearGradient(colors: [Self.violet.opacity(0), dark ? Self.lavender : Self.violet,
-                                              Self.violet.opacity(0)],
+                .fill(LinearGradient(stops: [.init(color: Self.violet.opacity(0.3), location: 0),
+                                             .init(color: core, location: 0.15),
+                                             .init(color: core, location: 0.85),
+                                             .init(color: Self.violet.opacity(0.3), location: 1)],
                                      startPoint: .leading, endPoint: .trailing))
                 .frame(height: 2)
                 .shadow(color: Self.violet.opacity(0.8), radius: 3)
-                .padding(.horizontal, 4)
         }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
+        .clipShape(Rectangle().inset(by: -12).offset(y: -12))
         .allowsHitTesting(false)
     }
 }
