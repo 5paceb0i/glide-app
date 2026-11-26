@@ -114,14 +114,15 @@ private struct WallpaperTile: View {
 
     var body: some View {
         Button(action: action) {
-            ZStack {
-                Theme.canvas
-                if let image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
-                        .transition(.opacity)
+            // A square cell sized by the grid column; the picture fills it and is cropped to it.
+            Theme.canvas
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    if let image {
+                        Image(decorative: image, scale: 1).resizable().scaledToFill()
+                            .transition(.opacity)
+                    }
                 }
-            }
-            .aspectRatio(1.3, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent, lineWidth: 2).padding(-2.5).opacity(selected ? 1 : 0))
@@ -146,13 +147,15 @@ private struct ChooseImageTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: "plus").font(.system(size: 13))
-                Text("Image").font(.system(size: 10))
-            }
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    VStack(spacing: 4) {
+                        Image(systemName: "plus").font(.system(size: 14))
+                        Text("Image").font(.system(size: 10))
+                    }
+                }
             .foregroundStyle(hovering ? Color.primary : Theme.textMuted)
-            .frame(maxWidth: .infinity)
-            .aspectRatio(1.3, contentMode: .fit)
             .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? Theme.hover : Theme.canvas.opacity(0.5)))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
             .contentShape(Rectangle())
@@ -179,7 +182,7 @@ struct SubtabPills<T: Hashable>: View {
             }
         }
         .padding(3)
-        .background(Capsule().fill(Theme.canvas.opacity(0.6)))
+        .background(Capsule().fill(Theme.canvas.opacity(0.4)))
         .overlay(Capsule().strokeBorder(Theme.border))
     }
 
@@ -199,9 +202,8 @@ struct SubtabPills<T: Hashable>: View {
                     .frame(height: 24)
                     .background {
                         if selected {
-                            Capsule().fill(Theme.raised)
-                                .overlay(Capsule().strokeBorder(Theme.border))
-                                .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+                            Capsule().fill(Theme.accent.opacity(0.3))
+                                .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.55)))
                                 .matchedGeometryEffect(id: "pill", in: ns)
                         }
                     }
