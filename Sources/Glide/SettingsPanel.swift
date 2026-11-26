@@ -170,6 +170,9 @@ private struct TabBar: View {
                     TabMarker()
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
+                        // Animate on the marker's own position: the selection is @AppStorage, and its
+                        // writes don't carry the tap's withAnimation transaction.
+                        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: r)
                 }
             }
         }
