@@ -10,8 +10,10 @@ struct DitherProgressBar: View {
     @Environment(\.colorScheme) private var scheme
 
     static let barHeight: CGFloat = 30
-    /// Room drawn outside the bar: above for the embers, around it for the glow.
-    static let rise: CGFloat = 64, side: CGFloat = 28, below: CGFloat = 40
+    /// Room drawn outside the bar: above for the embers, around it for the glow. `rise` is well
+    /// past what the embers need so the canvas's top edge clears the export panel's big number:
+    /// where the canvas layer overlapped the digits it showed as a hard line across them.
+    static let rise: CGFloat = 140, side: CGFloat = 28, below: CGFloat = 40
 
     var body: some View {
         Color.clear
