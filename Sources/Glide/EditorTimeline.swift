@@ -7,6 +7,8 @@ import SwiftUI
 /// (recording time / clip speed), so a sped-up clip reads shorter.
 struct EditorTimeline: View {
     @EnvironmentObject var model: AppModel
+    /// Pointer is over the clip track: its trim handles show.
+    @State private var clipHover = false
     @ObservedObject var preview: PreviewController
 
     private let rulerH: CGFloat = 20
@@ -121,10 +123,13 @@ struct EditorTimeline: View {
             }
             .frame(height: clipH)
             .allowsHitTesting(false)
-            TrimHandle(leading: true, value: r.start, px: x(r.start), height: clipH, pps: pps, preview: preview)
-            TrimHandle(leading: false, value: r.end, px: x(r.end), height: clipH, pps: pps, preview: preview)
+            TrimHandle(leading: true, value: r.start, px: x(r.start), height: clipH, pps: pps, preview: preview,
+                       trackHover: clipHover)
+            TrimHandle(leading: false, value: r.end, px: x(r.end), height: clipH, pps: pps, preview: preview,
+                       trackHover: clipHover)
         }
         .frame(height: clipH, alignment: .topLeading)
+        .onHover { h in withAnimation(Theme.hoverAnimation) { clipHover = h } }
     }
 
     // MARK: Audio lane
@@ -221,18 +226,25 @@ private struct TrimHandle: View {
     let height: CGFloat
     let pps: CGFloat
     let preview: PreviewController
+    let trackHover: Bool
     @State private var origin: Double?
     @State private var hovering = false
 
+    static let grab: CGFloat = 14
+
     var body: some View {
-        RoundedRectangle(cornerRadius: 4)
-            .fill(hovering || origin != nil ? Color.white : Theme.clip)
-            .overlay(Capsule().fill(hovering || origin != nil ? Theme.clip : .white.opacity(0.9)).frame(width: 2, height: 12))
-            .frame(width: 10, height: height)
-            .shadow(color: .black.opacity(hovering ? 0.35 : 0), radius: 3)
-            // Wider invisible grab area, extending away from the kept range.
-            .padding(leading ? .leading : .trailing, 6)
-            .contentShape(Rectangle())
+        let active = hovering || origin != nil
+        // A pill just inside the clip's edge, shown while the clip is hovered or the handle is in use.
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(Color.white.opacity(active ? 1 : 0.8))
+                .frame(width: 4, height: max(height * 0.5, 10))
+                .shadow(color: .black.opacity(0.35), radius: 2)
+                .opacity(trackHover || active ? 1 : 0)
+        }
+        .frame(width: Self.grab, height: height)
+        .contentShape(Rectangle())
             .hoverState($hovering)
             .resizeCursor()
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -254,7 +266,7 @@ private struct TrimHandle: View {
             .help(leading ? "Drag to trim the start" : "Drag to trim the end")
             // Must stay last: .offset moves drawing but not layout, and gestures attached after an
             // offset hit-test at the un-offset position.
-            .offset(x: leading ? px - 16 : px)
+            .offset(x: leading ? px : px - Self.grab)
     }
 }
 
@@ -297,6 +309,7 @@ private struct ZoomBlock: View {
             .gesture(drag(dStart: true, dEnd: true))
             .overlay(alignment: .leading) { edgeHandle.gesture(drag(dStart: true, dEnd: false)) }
             .overlay(alignment: .trailing) { edgeHandle.gesture(drag(dStart: false, dEnd: true)) }
+            .animation(Theme.hoverAnimation, value: hovering)
             .contextMenu {
                 Button("Delete Zoom") { model.deleteZoom(id: segment.id) }
                 Button(segment.follow ? "Use Fixed Position" : "Follow Cursor") {
@@ -307,11 +320,19 @@ private struct ZoomBlock: View {
                          : "Automatic zoom. Click to select, ⌫ to delete. Editing turns zooms into an editable list.")
     }
 
+    /// Resize grab area at an edge, with a pill just inside it while the block is hovered or dragged.
     private var edgeHandle: some View {
-        Color.white.opacity(0.001)
-            .frame(width: 8, height: height)
-            .contentShape(Rectangle())
-            .resizeCursor()
+        ZStack {
+            Color.white.opacity(0.001)
+            Capsule()
+                .fill(Color.white.opacity(0.9))
+                .frame(width: 3, height: max(height * 0.5, 8))
+                .shadow(color: .black.opacity(0.3), radius: 1.5)
+                .opacity((hovering || origin != nil) && width > 30 ? 1 : 0)
+        }
+        .frame(width: 10, height: height)
+        .contentShape(Rectangle())
+        .resizeCursor()
     }
 
     private func drag(dStart: Bool, dEnd: Bool) -> some Gesture {
