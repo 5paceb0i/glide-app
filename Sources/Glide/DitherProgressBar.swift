@@ -4,12 +4,14 @@ import SwiftUI
 /// a soft glow on that edge, and pixel embers rising from it.
 struct DitherProgressBar: View {
     let progress: Double
+    /// When the export finished: plays the short completion flourish from then on.
+    var finishedAt: Date? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
     static let barHeight: CGFloat = 30
     /// Room drawn outside the bar: above for the embers, around it for the glow.
-    static let rise: CGFloat = 40, side: CGFloat = 28, below: CGFloat = 40
+    static let rise: CGFloat = 64, side: CGFloat = 28, below: CGFloat = 40
 
     var body: some View {
         Color.clear
@@ -18,7 +20,8 @@ struct DitherProgressBar: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { tl in
                     DitherCanvas(progress: min(max(progress, 0), 1),
                                  t: reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate,
-                                 embers: !reduceMotion, dark: scheme == .dark)
+                                 embers: !reduceMotion, dark: scheme == .dark,
+                                 celebrate: reduceMotion ? nil : finishedAt.map { tl.date.timeIntervalSince($0) })
                 }
                 .frame(height: Self.rise + Self.barHeight + Self.below)
                 .padding(.horizontal, -Self.side)
@@ -37,6 +40,8 @@ private struct DitherCanvas: View, Animatable {
     let t: Double
     let embers: Bool
     let dark: Bool
+    /// Seconds since the export finished, while the completion flourish plays.
+    var celebrate: Double? = nil
 
     var animatableData: Double {
         get { progress }
@@ -172,6 +177,12 @@ private struct DitherCanvas: View, Animatable {
 
         ctx.stroke(shape, with: .color(dark ? .white.opacity(0.1) : .black.opacity(0.1)), lineWidth: 1)
 
+        if let e = celebrate, e >= 0 {
+            drawFlourish(&ctx, &track, e: e, bar: bar, shape: shape, cols: cols, rows: rows, ox: ox, oy: oy,
+                         pitch: pitch, dot: dot, hi: hi, mid: mid)
+            return
+        }
+
         // Embers: small pixels rising from the edge, drifting and fading.
         guard embers, progress > 0.005, progress < 0.999 else { return }
         for i in 0..<30 {
@@ -194,6 +205,65 @@ private struct DitherCanvas: View, Animatable {
             // Snap to a half-point grid so they read as pixels.
             let px = (x * 2).rounded() / 2, py = (y * 2).rounded() / 2
             ctx.fill(Path(CGRect(x: px, y: py, width: s, height: s)), with: .color(col.opacity(fade)))
+        }
+    }
+
+    // MARK: Completion
+
+    /// ~1.2 s: a bright sweep runs along the bar lighting every pixel, the whole bar glows, and a
+    /// burst of pixels pops up out of it and falls away.
+    private func drawFlourish(_ ctx: inout GraphicsContext, _ track: inout GraphicsContext, e: Double, bar: CGRect,
+                              shape: Path, cols: Int, rows: Int, ox: CGFloat, oy: CGFloat,
+                              pitch: CGFloat, dot: CGFloat, hi: UInt32, mid: UInt32) {
+        let sweepTime = 0.42
+        let k = min(e / sweepTime, 1)
+        let sweep = 1 - pow(1 - k, 3) // ease-out
+        let sx = bar.minX + bar.width * sweep
+        let settle = e < sweepTime ? 1 : max(0, 1 - (e - sweepTime) / 0.75) // lit pixels fade back
+
+        // Bar-wide glow, peaking as the sweep lands.
+        let peak = exp(-pow((e - sweepTime) / 0.28, 2))
+        var halo = ctx
+        halo.addFilter(.blur(radius: 12))
+        halo.fill(RoundedRectangle(cornerRadius: 10).path(in: bar.insetBy(dx: -4, dy: -4)),
+                  with: .color(Self.rgb(Self.violet, (dark ? 0.5 : 0.35) * peak)))
+
+        // Every pixel behind the sweep lights up, brightest right behind it.
+        for c in 0..<cols {
+            let x = ox + CGFloat(c) * pitch
+            guard x + dot <= sx else { break }
+            let behind = Double(sx - x) / Double(max(bar.width, 1))
+            let heat = max(0, 1 - behind * 3) // 1 at the sweep, 0 a third of the bar back
+            let col = Self.mix(mid, hi, 0.4 + 0.6 * heat)
+            var dots = Path()
+            for r in 0..<rows { dots.addRect(CGRect(x: x, y: oy + CGFloat(r) * pitch, width: dot, height: dot)) }
+            track.fill(dots, with: .color(col.opacity((0.35 + 0.65 * heat) * settle)))
+        }
+        if k < 1 {
+            var band = ctx
+            band.addFilter(.blur(radius: 6))
+            band.fill(Path(CGRect(x: sx - 10, y: bar.minY - 2, width: 14, height: bar.height + 4)),
+                      with: .color(Self.rgb(dark ? Self.white : Self.violet, 0.8)))
+        }
+
+        // Burst: pixels thrown up from along the bar, arcing and fading.
+        let g = 170.0
+        for i in 0..<110 {
+            let id = Double(i)
+            let delay = sweepTime * 0.6 + Self.hash(id, 21) * 0.18
+            let age = e - delay
+            guard age > 0, age < 0.85 else { continue }
+            let x0 = Double(bar.minX) + Self.hash(id, 22) * Double(bar.width)
+            let y0 = Double(bar.minY) + Self.hash(id, 23) * Double(bar.height) * 0.6
+            let vx = (Self.hash(id, 24) - 0.5) * 90
+            let vy = -(50 + 85 * Self.hash(id, 25))
+            let x = x0 + vx * age, y = y0 + vy * age + 0.5 * g * age * age
+            let fade = pow(1 - age / 0.85, 1.2)
+            let s: CGFloat = Self.hash(id, 26) > 0.75 ? 3 : 2
+            let tone = Self.hash(id, 27)
+            let col = tone > 0.55 ? Self.rgb(hi) : tone > 0.2 ? Self.rgb(mid) : Self.rgb(Self.violet)
+            ctx.fill(Path(CGRect(x: (x * 2).rounded() / 2, y: (y * 2).rounded() / 2, width: s, height: s)),
+                     with: .color(col.opacity(fade)))
         }
     }
 }
@@ -226,22 +296,10 @@ struct RaceNumber: View {
 
     var body: some View {
         let value = Int((min(max(progress, 0), 1) * 100).rounded(.down))
-        let digits = Array(String(value))
         HStack(alignment: .firstTextBaseline, spacing: 2) {
-            // One slot per digit place (keyed from the right, so places stay put as the number grows).
-            // A changed digit slides up out of its slot as the new one slides in from below, linearly.
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                ForEach(digits.indices.map { (place: digits.count - 1 - $0, digit: digits[$0]) }, id: \.place) { d in
-                    ZStack {
-                        Text(String(d.digit))
-                            .font(font(style.size))
-                            .id("\(d.place)-\(d.digit)")
-                            .transition(.asymmetric(
-                                insertion: .offset(y: style.size * 0.4).combined(with: .opacity),
-                                removal: .offset(y: -style.size * 0.4).combined(with: .opacity)))
-                    }
-                }
-            }
+            Text("\(value)")
+                .font(font(style.size))
+                .contentTransition(.numericText(value: Double(value)))
             Text("%")
                 .font(font(style.size * 0.4))
         }
@@ -255,7 +313,7 @@ struct RaceNumber: View {
         .opacity(scheme == .dark ? 0.2 : 0.16)
         .fixedSize()
         .offset(y: style.drop)
-        .animation(.linear(duration: 0.22), value: value)
+        .animation(.snappy(duration: 0.3), value: value)
         .accessibilityHidden(true)
     }
 }

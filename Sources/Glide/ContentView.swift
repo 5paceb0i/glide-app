@@ -47,6 +47,13 @@ struct ContentView: View {
 
 private struct MainPane: View {
     @EnvironmentObject var model: AppModel
+    /// Set when an export completes: the panel stays up briefly for the completion flourish.
+    @State private var finishedAt: Date?
+
+    private var exportProgress: Double? {
+        if case .rendering(let p) = model.phase { return p }
+        return finishedAt == nil ? nil : 1
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,13 +69,22 @@ private struct MainPane: View {
                 } else {
                     EmptyState()
                 }
-                if case .rendering(let p) = model.phase {
-                    RenderProgress(progress: p)
+                if let p = exportProgress {
+                    RenderProgress(progress: p, finishedAt: finishedAt)
                         .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
                 NoticeToast()
             }
             .animation(.easeOut(duration: 0.2), value: model.phase == .idle)
+            .onChange(of: model.phase) { old, new in
+                guard case .rendering = old, new == .ready else { finishedAt = nil; return }
+                let start = Date()
+                finishedAt = start
+                Task {
+                    try? await Task.sleep(for: .seconds(1.35))
+                    if finishedAt == start { withAnimation(.easeOut(duration: 0.25)) { finishedAt = nil } }
+                }
+            }
             if model.project != nil {
                 Divider().overlay(Theme.border)
                 VStack(spacing: 8) {
@@ -230,20 +246,32 @@ private struct EmptyState: View {
 private struct RenderProgress: View {
     @EnvironmentObject var model: AppModel
     let progress: Double
+    var finishedAt: Date? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Exporting").font(.system(size: 16, weight: .medium))
+            HStack(spacing: 8) {
+                if finishedAt != nil {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.accent)
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                }
+                Text(finishedAt == nil ? "Exporting" : "Exported")
+                    .contentTransition(.opacity)
+            }
+            .font(.system(size: 16, weight: .medium))
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: finishedAt != nil)
             ZStack(alignment: .bottomTrailing) {
                 RaceNumber(progress: progress)
                     .offset(x: 2, y: 16) // the bar runs through the lower third of the digits
-                DitherProgressBar(progress: progress)
+                DitherProgressBar(progress: progress, finishedAt: finishedAt)
                     .padding(.bottom, 8)
             }
             .padding(.top, -12) // the number's line box has empty space above the digits
             HStack {
                 Spacer()
                 Button("Cancel") { model.cancelExport() }
+                    .disabled(finishedAt != nil)
                     .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
                     .keyboardShortcut(.cancelAction)
             }
