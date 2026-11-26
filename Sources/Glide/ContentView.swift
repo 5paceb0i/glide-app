@@ -337,16 +337,7 @@ private struct CanvasBar: View {
             }
             .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
             .help("Crop the recording")
-            if model.isCropped {
-                Button { withAnimation(Theme.hoverAnimation) { model.resetCrop() } } label: {
-                    Label("Reset Crop", systemImage: "arrow.counterclockwise")
-                }
-                .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
-                .help("Show the whole recording again")
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
-            }
         }
-        .animation(Theme.hoverAnimation, value: model.isCropped)
     }
 
     private var cropTitle: String {
