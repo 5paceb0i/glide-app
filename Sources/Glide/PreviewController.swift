@@ -8,6 +8,8 @@ import SwiftUI
 final class PreviewController: NSObject, ObservableObject {
     @Published private(set) var currentTime: Double = 0
     @Published private(set) var isPlaying = false
+    /// The player has actually started (play() seeks first, then starts it).
+    private var playerRunning = false
     @Published private(set) var isLoaded = false
     @Published private(set) var loadError: String?
     /// Bumped whenever settings/edits change, so views depending on `range` refresh.
@@ -113,6 +115,7 @@ final class PreviewController: NSObject, ObservableObject {
         source.seek(to: start) { [weak self] in
             guard let self, self.source === source, self.isPlaying else { return }
             source.player.playImmediately(atRate: Float(self.speed))
+            self.playerRunning = true
         }
         currentTime = start
         isPlaying = true
@@ -120,6 +123,7 @@ final class PreviewController: NSObject, ObservableObject {
     }
 
     func pause() {
+        playerRunning = false
         source?.player.pause()
         if isPlaying, let source { currentTime = source.player.currentTime().seconds }
         isPlaying = false
@@ -131,9 +135,17 @@ final class PreviewController: NSObject, ObservableObject {
         let r = renderer.outputRange
         let clamped = min(max(t, r.start), r.end)
         if isPlaying { source.player.pause(); isPlaying = false }
+        playerRunning = false
         currentTime = clamped
         source.seek(to: clamped) { [weak self] in self?.requestDraw() }
         requestDraw()
+    }
+
+    /// Jumps by `seconds` of output time, carrying on playing if it was.
+    func skip(by seconds: Double) {
+        let wasPlaying = isPlaying
+        seek(to: currentTime + seconds * speed)
+        if wasPlaying, currentTime < range.end - 1.0 / 60 { play() }
     }
 
     func step(frames: Int) {
@@ -164,9 +176,13 @@ final class PreviewController: NSObject, ObservableObject {
         if isPlaying, let source {
             t = source.player.currentTime().seconds
             let end = renderer.outputRange.end
-            if t >= end {
+            // The player can stop a frame short of the end (the last frame starts before the
+            // asset's duration), so also stop once it has stopped on its own near the end.
+            let stoppedAtEnd = playerRunning && source.player.rate == 0 && end - t < 0.25
+            if t >= end - 0.5 / 60 || stoppedAtEnd {
                 t = end
                 source.player.pause()
+                playerRunning = false
                 isPlaying = false
             }
             currentTime = t

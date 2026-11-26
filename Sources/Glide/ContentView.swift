@@ -383,21 +383,31 @@ struct TransportBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { preview.togglePlay() } label: {
-                Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(Theme.accent.opacity(hoveringPlay ? 0.88 : 1)))
-                    .shadow(color: Theme.accent.opacity(hoveringPlay ? 0.45 : 0.2), radius: hoveringPlay ? 8 : 4, y: 2)
-                    .contentShape(Circle())
+            HStack(spacing: 4) {
+                Button { preview.skip(by: -5) } label: { Image(systemName: "backward.fill") }
+                    .buttonStyle(IconButtonStyle(size: 28))
+                    .disabled(!preview.isLoaded)
+                    .help("Back 5 seconds")
+                Button { preview.togglePlay() } label: {
+                    Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Theme.accent.opacity(hoveringPlay ? 0.88 : 1)))
+                        .shadow(color: Theme.accent.opacity(hoveringPlay ? 0.45 : 0.2), radius: hoveringPlay ? 8 : 4, y: 2)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .hoverState($hoveringPlay)
+                .pointerCursor()
+                .keyboardShortcut(.space, modifiers: [])
+                .disabled(!preview.isLoaded)
+                .help(preview.isPlaying ? "Pause (Space)" : "Play (Space)")
+                Button { preview.skip(by: 5) } label: { Image(systemName: "forward.fill") }
+                    .buttonStyle(IconButtonStyle(size: 28))
+                    .disabled(!preview.isLoaded)
+                    .help("Forward 5 seconds")
             }
-            .buttonStyle(.plain)
-            .hoverState($hoveringPlay)
-            .pointerCursor()
-            .keyboardShortcut(.space, modifiers: [])
-            .disabled(!preview.isLoaded)
-            .help(preview.isPlaying ? "Pause (Space)" : "Play (Space)")
 
             HStack(spacing: 4) {
                 Text(timecode(preview.outputTime)).foregroundStyle(.primary)
@@ -406,8 +416,10 @@ struct TransportBar: View {
             }
             .font(.system(size: 12, weight: .regular).monospacedDigit())
 
-            FieldSlider(value: Binding(get: { preview.currentTime }, set: { preview.seek(to: $0) }),
-                        range: preview.range.start...max(preview.range.end, preview.range.start + 0.01), height: 22)
+            Slider(value: Binding(get: { preview.currentTime }, set: { preview.seek(to: $0) }),
+                   in: preview.range.start...max(preview.range.end, preview.range.start + 0.01))
+                .controlSize(.small)
+                .pointerCursor()
                 .disabled(!preview.isLoaded)
         }
     }
