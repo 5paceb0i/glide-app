@@ -294,26 +294,46 @@ struct RaceNumber: View {
         return .system(size: size, weight: .black).width(.expanded).monospacedDigit()
     }
 
+    private var value: Int { Int((min(max(progress, 0), 1) * 100).rounded(.down)) }
+
     var body: some View {
-        let value = Int((min(max(progress, 0), 1) * 100).rounded(.down))
+        let gradient = LinearGradient(colors: scheme == .dark
+                                          ? [Color(red: 0.49, green: 0.36, blue: 1), Color(red: 0.86, green: 0.8, blue: 1)]
+                                          : [Color(red: 0.42, green: 0.3, blue: 0.96), Color(red: 0.65, green: 0.45, blue: 1)],
+                                      startPoint: .bottomLeading, endPoint: .topTrailing)
+        // One gradient across the whole number (applied per digit it would restart on each one).
+        glyphs.hidden()
+            .overlay { gradient.mask(glyphs) }
+            .opacity(scheme == .dark ? 0.2 : 0.16)
+            .fixedSize()
+            .offset(y: style.drop)
+            .animation(.snappy(duration: 0.3), value: value)
+            .accessibilityHidden(true)
+    }
+
+    private var glyphs: some View {
         HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text("\(value)")
-                .font(font(style.size))
-                .contentTransition(.numericText(value: Double(value)))
+            // Each digit rolls up on its own (new from below, old out the top), like `.numericText`
+            // but without its blur, which got clipped to a hard-edged box around the big glyphs.
+            let digits = Array(String(value))
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                ForEach((0..<digits.count).reversed(), id: \.self) { place in
+                    let d = String(digits[digits.count - 1 - place])
+                    ZStack {
+                        Text(d)
+                            .font(font(style.size))
+                            .id("\(place)-\(d)")
+                            .transition(.asymmetric(
+                                insertion: .offset(y: style.size * 0.35).combined(with: .opacity),
+                                removal: .offset(y: -style.size * 0.35).combined(with: .opacity)))
+                    }
+                }
+            }
             Text("%")
                 .font(font(style.size * 0.4))
         }
         .kerning(style.name == nil ? -2 : 0)
         // Racing slant for upright faces.
         .transformEffect(CGAffineTransform(a: 1, b: 0, c: -style.skew, d: 1, tx: style.skew * 72, ty: 0))
-        .foregroundStyle(LinearGradient(colors: scheme == .dark
-                                            ? [Color(red: 0.49, green: 0.36, blue: 1), Color(red: 0.86, green: 0.8, blue: 1)]
-                                            : [Color(red: 0.42, green: 0.3, blue: 0.96), Color(red: 0.65, green: 0.45, blue: 1)],
-                                        startPoint: .bottomLeading, endPoint: .topTrailing))
-        .opacity(scheme == .dark ? 0.2 : 0.16)
-        .fixedSize()
-        .offset(y: style.drop)
-        .animation(.snappy(duration: 0.3), value: value)
-        .accessibilityHidden(true)
     }
 }
