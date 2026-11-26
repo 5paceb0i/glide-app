@@ -310,7 +310,12 @@ struct RaceNumber: View {
                                             ? [Color(red: 0.49, green: 0.36, blue: 1), Color(red: 0.86, green: 0.8, blue: 1)]
                                             : [Color(red: 0.42, green: 0.3, blue: 0.96), Color(red: 0.65, green: 0.45, blue: 1)],
                                         startPoint: .bottomLeading, endPoint: .topTrailing))
+        // Fading the group renders it offscreen at its own size, which clipped the numericText
+        // blur (and the slanted glyphs) to a hard-edged box. Pad it first so the blur has room,
+        // then take the padding back so the layout doesn't change.
+        .padding(40)
         .opacity(scheme == .dark ? 0.2 : 0.16)
+        .padding(-40)
         .fixedSize()
         .offset(y: style.drop)
         .animation(.snappy(duration: 0.3), value: value)
