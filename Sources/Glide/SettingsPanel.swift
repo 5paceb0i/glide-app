@@ -183,14 +183,16 @@ private struct TabButton: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
             .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Theme.raised)
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border))
-                        .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
-                        .matchedGeometryEffect(id: "tab", in: ns)
-                } else if hovering {
+                if hovering && !selected {
                     RoundedRectangle(cornerRadius: 8).fill(Theme.hover)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if selected {
+                    TabGlowLine()
+                        .matchedGeometryEffect(id: "tab", in: ns)
+                        // Sit on the divider under the strip (which pads the tabs by 8).
+                        .offset(y: 8)
                 }
             }
             .contentShape(Rectangle())
@@ -199,6 +201,36 @@ private struct TabButton: View {
         .hoverState($hovering)
         .pointerCursor()
         .help(tab.title)
+    }
+}
+
+/// The selected tab's marker: a bright violet line with a soft glow rising from it, in the style
+/// of the export progress bar's leading edge.
+private struct TabGlowLine: View {
+    @Environment(\.colorScheme) private var scheme
+    private static let violet = Color(red: 0xA7 / 255.0, green: 0x72 / 255.0, blue: 1)
+    private static let lavender = Color(red: 0xD4 / 255.0, green: 0xC6 / 255.0, blue: 1)
+
+    var body: some View {
+        let dark = scheme == .dark
+        ZStack(alignment: .bottom) {
+            // Glow: a flattened ellipse centred on the line, blurred so it fades upward.
+            Ellipse()
+                .fill(Self.violet.opacity(dark ? 0.55 : 0.4))
+                .frame(height: 14)
+                .padding(.horizontal, 10)
+                .blur(radius: 7)
+                .offset(y: 7)
+            Capsule()
+                .fill(LinearGradient(colors: [Self.violet.opacity(0), dark ? Self.lavender : Self.violet,
+                                              Self.violet.opacity(0)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(height: 2)
+                .shadow(color: Self.violet.opacity(0.8), radius: 3)
+                .padding(.horizontal, 6)
+        }
+        .frame(height: 2, alignment: .bottom)
+        .allowsHitTesting(false)
     }
 }
 
