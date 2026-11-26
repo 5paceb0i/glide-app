@@ -5,6 +5,8 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @State private var exportBlocking = false
+    /// The export finished and its flourish has played: the canvas shows the success toast.
+    @State private var exportComplete = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -14,7 +16,7 @@ struct ContentView: View {
                     // Separates the top bar from the editor.
                     Rectangle().fill(Theme.border).frame(height: 1)
                     HSplitView {
-                        MainPane()
+                        MainPane(success: exportComplete ? model.exportResult : nil)
                             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
                         // Settings only make sense with a project open; the start screen gets the full width.
                         if model.project != nil {
@@ -26,7 +28,7 @@ struct ContentView: View {
                 }
                 // While exporting, nothing underneath reacts at all (no clicks, hovers or cursors).
                 .allowsHitTesting(!exportBlocking)
-                .overlay { ExportOverlay(blocking: $exportBlocking) }
+                .overlay { ExportOverlay(blocking: $exportBlocking, complete: $exportComplete) }
             } else {
                 PermissionsView()
             }
@@ -51,6 +53,8 @@ struct ContentView: View {
 
 private struct MainPane: View {
     @EnvironmentObject var model: AppModel
+    /// A finished export to confirm in a toast at the bottom of the canvas.
+    let success: AppModel.ExportResult?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,6 +70,7 @@ private struct MainPane: View {
                 } else {
                     EmptyState()
                 }
+                NoticeToast(success: success)
             }
             if model.project != nil {
                 Divider().overlay(Theme.border)
@@ -104,12 +109,9 @@ private struct NoticeToast: View {
     var body: some View {
         VStack {
             Spacer()
-            HStack {
-                Spacer()
-                if visible, let m = message { toast(m).transition(.move(edge: .trailing).combined(with: .opacity)) }
-            }
+            if visible, let m = message { toast(m).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
-        .padding(16)
+        .padding(.bottom, 16)
         .onChange(of: message) { _, _ in show() }
     }
 
@@ -136,7 +138,7 @@ private struct NoticeToast: View {
             if case .error = m { return Theme.record.opacity(0.4) } else { return Theme.border }
         }()))
         .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
-        .frame(maxWidth: 480, alignment: .trailing)
+        .frame(maxWidth: 480)
     }
 
     private func show() {
@@ -244,7 +246,7 @@ private struct EmptyState: View {
 }
 
 /// Export progress and its result, over the whole window: while exporting, a scrim blocks the
-/// editor and the panel sits in the middle; afterwards a toast confirms in the bottom-right corner.
+/// editor and the panel sits in the middle; afterwards the canvas shows a success toast.
 private struct ExportOverlay: View {
     @EnvironmentObject var model: AppModel
     /// True while the panel is up, so the window can switch off interaction underneath.
@@ -252,7 +254,7 @@ private struct ExportOverlay: View {
     /// When the export completed: drives the completion flourish.
     @State private var finishedAt: Date?
     /// After the flourish the panel goes away and a toast confirms the export.
-    @State private var complete = false
+    @Binding var complete: Bool
 
     private var exportProgress: Double? {
         if case .rendering(let p) = model.phase { return p }
@@ -271,7 +273,6 @@ private struct ExportOverlay: View {
                 RenderProgress(progress: p, finishedAt: finishedAt)
                     .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
-            NoticeToast(success: complete ? model.exportResult : nil)
         }
         .animation(.easeOut(duration: 0.2), value: exportProgress == nil)
         .onChange(of: exportProgress == nil, initial: true) { _, idle in blocking = !idle }
