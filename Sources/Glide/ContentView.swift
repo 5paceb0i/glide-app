@@ -116,29 +116,29 @@ private struct NoticeToast: View {
     }
 
     @ViewBuilder private func toast(_ m: Message) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             switch m {
             case .error(let text):
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.record)
-                Text(text).font(.system(size: 12)).lineLimit(2).truncationMode(.middle)
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 16)).foregroundStyle(Theme.record)
+                Text(text).font(.system(size: 13)).lineLimit(2).truncationMode(.middle)
             case .done(let r):
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
-                Text(r.toClipboard ? "Copied to clipboard" : "Export complete").font(.system(size: 12, weight: .medium))
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(Theme.accent)
+                Text(r.toClipboard ? "Copied to clipboard" : "Export complete").font(.system(size: 13, weight: .medium))
                 if !r.toClipboard {
                     Button { model.revealOutput() } label: { Label("Show in Folder", systemImage: "folder") }
-                        .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                        .buttonStyle(GlideButtonStyle(kind: .secondary, size: .regular))
                 }
             }
             Button { close() } label: { Image(systemName: "xmark") }
-                .buttonStyle(IconButtonStyle(size: 22))
+                .buttonStyle(IconButtonStyle(size: 26))
         }
-        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder({
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder({
             if case .error = m { return Theme.record.opacity(0.4) } else { return Theme.border }
         }()))
-        .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
-        .frame(maxWidth: 480)
+        .shadow(color: .black.opacity(0.25), radius: 14, y: 5)
+        .frame(maxWidth: 540)
     }
 
     private func show() {
