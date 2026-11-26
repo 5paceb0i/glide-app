@@ -110,21 +110,46 @@ private struct DitherCanvas: View, Animatable {
                                  .init(color: Self.rgb(Self.violet, dark ? 0.42 : 0.3), location: 1)]),
                 startPoint: CGPoint(x: wash.minX, y: 0), endPoint: CGPoint(x: wash.maxX, y: 0)))
 
-            // Dithered dots: sparse on the left, solid at the edge. The pattern drifts slowly rightwards.
+            // Dithered dots: ordered dither near the edge (solid at it), dissolving into random,
+            // flickering dither further back, with occasional sparks so the tail never looks empty.
             let drift = Int((t * 6).rounded(.down))
             let falloff = max(36, Double(bar.width) * 0.18)
             for c in 0..<cols {
                 let x = ox + CGFloat(c) * pitch
                 guard x + dot <= edge else { break }
                 let d = Double(edge - (x + dot))
-                let level = max(0.07, exp(-d / falloff))
+                let level = max(0.16, exp(-d / falloff))
                 let col = d < 4 ? Self.rgb(hi)
                     : d < falloff * 0.5 ? Self.mix(mid, hi, 1 - d / (falloff * 0.5))
                     : Self.mix(Self.accent, mid, level * 1.6)
+                // 0 at the edge → 1 well behind it: how random the pattern is.
+                let w = min(max((d / falloff - 0.3) / 0.9, 0), 1)
+                let randomness = w * w * (3 - 2 * w)
                 var dots = Path()
                 for r in 0..<rows {
-                    let th = (Self.bayer[r & 3][((c - drift) % 4 + 4) & 3] + 0.5) / 16
-                    if level > th { dots.addRect(CGRect(x: x, y: oy + CGFloat(r) * pitch, width: dot, height: dot)) }
+                    let y = oy + CGFloat(r) * pitch
+                    let cid = Double(c), rid = Double(r)
+                    let phase = Self.hash(cid, rid, 11), rate = 0.5 + 1.6 * Self.hash(cid, rid, 12)
+                    // Each cell re-rolls its random threshold at its own moment.
+                    let slot = (t * rate + phase * 10).rounded(.down)
+                    let ordered = (Self.bayer[r & 3][((c - drift) % 4 + 4) & 3] + 0.5) / 16
+                    let th = ordered + (Self.hash(cid, rid, slot) - ordered) * randomness
+                    if level > th {
+                        if randomness < 0.05 {
+                            dots.addRect(CGRect(x: x, y: y, width: dot, height: dot))
+                        } else {
+                            let twinkle = 0.7 + 0.3 * sin(t * rate * 3 + phase * 6.283)
+                            track.fill(Path(CGRect(x: x, y: y, width: dot, height: dot)),
+                                       with: .color(col.opacity((0.55 + 0.45 * level) * twinkle)))
+                        }
+                    } else if randomness > 0, Self.hash(cid, rid, 13) < 0.3 {
+                        // Sparks: brief flashes on empty cells.
+                        let flash = pow(max(0, sin(t * rate * 1.3 + phase * 40)), 20) * randomness
+                        if flash > 0.04 {
+                            track.fill(Path(CGRect(x: x, y: y, width: dot, height: dot)),
+                                       with: .color(Self.rgb(Self.hash(cid, rid, 14) > 0.5 ? hi : mid, flash)))
+                        }
+                    }
                 }
                 track.fill(dots, with: .color(col.opacity(0.55 + 0.45 * level)))
             }
