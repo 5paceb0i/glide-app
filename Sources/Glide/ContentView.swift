@@ -239,18 +239,8 @@ private struct RenderProgress: View {
                 Text("\(Int(progress * 100))%").font(.system(size: 13, weight: .regular).monospacedDigit())
                     .foregroundStyle(Theme.textMuted)
             }
-            SakuraBloom(progress: progress)
-                .frame(maxWidth: .infinity)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.hover)
-                    Capsule()
-                        .fill(LinearGradient(colors: [Theme.accent, Theme.zoom], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: max(geo.size.width * progress, 6))
-                        .animation(.easeOut(duration: 0.25), value: progress)
-                }
-            }
-            .frame(height: 6)
+            DitherProgressBar(progress: progress)
+                .padding(.top, 22)
             HStack {
                 Spacer()
                 Button("Cancel") { model.cancelExport() }
