@@ -339,7 +339,7 @@ struct FieldSlider: View {
     let range: ClosedRange<Double>
     var title: String? = nil
     var valueText: String? = nil
-    var height: CGFloat = 30
+    var height: CGFloat = 34
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     @Environment(\.isEnabled) private var enabled
@@ -361,9 +361,8 @@ struct FieldSlider: View {
             let x = min(max(fraction * w, 1), w - 1)
             ZStack(alignment: .leading) {
                 Theme.canvas.opacity(0.6)
-                // Fill up to the value.
-                LinearGradient(colors: [Theme.accent.opacity(0.04), Theme.accent.opacity(dragging ? 0.3 : active ? 0.22 : 0.16)],
-                               startPoint: .leading, endPoint: .trailing)
+                // Fill up to the value: flat and neutral; the line carries the colour.
+                Color.primary.opacity(dragging ? 0.12 : active ? 0.1 : 0.07)
                     .frame(width: x)
                 // The value line, glowing while hovered or dragged.
                 Rectangle()
