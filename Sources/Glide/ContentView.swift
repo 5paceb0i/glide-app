@@ -47,12 +47,13 @@ struct ContentView: View {
 
 private struct MainPane: View {
     @EnvironmentObject var model: AppModel
-    /// Set when an export completes: the panel stays up briefly for the completion flourish.
+    /// When the export completed: drives the completion flourish. The panel then stays in its
+    /// "Exported" state until dismissed.
     @State private var finishedAt: Date?
 
     private var exportProgress: Double? {
         if case .rendering(let p) = model.phase { return p }
-        return finishedAt == nil ? nil : 1
+        return model.exportResult == nil ? nil : 1
     }
 
     var body: some View {
@@ -71,20 +72,16 @@ private struct MainPane: View {
                 }
                 if let p = exportProgress {
                     RenderProgress(progress: p, finishedAt: finishedAt)
+                        .onExitCommand { if model.exportResult != nil { model.dismissExportResult() } }
                         .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
                 NoticeToast()
             }
             .animation(.easeOut(duration: 0.2), value: model.phase == .idle)
             .onChange(of: model.phase) { old, new in
-                guard case .rendering = old, new == .ready else { finishedAt = nil; return }
-                let start = Date()
-                finishedAt = start
-                Task {
-                    try? await Task.sleep(for: .seconds(1.35))
-                    if finishedAt == start { withAnimation(.easeOut(duration: 0.25)) { finishedAt = nil } }
-                }
+                if case .rendering = old, new == .ready { finishedAt = Date() } else if new != .ready { finishedAt = nil }
             }
+            .animation(.easeOut(duration: 0.2), value: model.exportResult == nil)
             if model.project != nil {
                 Divider().overlay(Theme.border)
                 VStack(spacing: 8) {
@@ -108,7 +105,6 @@ private struct NoticeToast: View {
 
     private var message: (text: String, isError: Bool)? {
         switch model.phase {
-        case .ready: return (model.lastRenderSummary ?? "Done", false)
         case .failed(let msg): return (msg, true)
         default: return nil
         }
@@ -125,10 +121,6 @@ private struct NoticeToast: View {
                         .font(.system(size: 12))
                         .lineLimit(2)
                         .truncationMode(.middle)
-                    if !m.isError, model.outputURL != nil {
-                        Button("Show") { model.revealOutput() }
-                            .buttonStyle(GlideButtonStyle(kind: .ghost, size: .small))
-                    }
                     Button { withAnimation(.easeOut(duration: 0.2)) { visible = false } } label: { Image(systemName: "xmark") }
                         .buttonStyle(IconButtonStyle(size: 22))
                 }
@@ -248,19 +240,31 @@ private struct RenderProgress: View {
     let progress: Double
     var finishedAt: Date? = nil
 
+    private var result: AppModel.ExportResult? { model.exportResult }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 8) {
-                if finishedAt != nil {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Theme.accent)
-                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    if result != nil {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.accent)
+                            .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    }
+                    Text(result == nil ? "Exporting" : result!.toClipboard ? "Copied to clipboard" : "Exported")
+                        .contentTransition(.opacity)
                 }
-                Text(finishedAt == nil ? "Exporting" : "Exported")
-                    .contentTransition(.opacity)
+                .font(.system(size: 16, weight: .medium))
+                if let r = result {
+                    Text(r.toClipboard ? "Paste it anywhere." : r.url.deletingPathExtension().lastPathComponent)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textMuted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .transition(.opacity)
+                }
             }
-            .font(.system(size: 16, weight: .medium))
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: finishedAt != nil)
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: result != nil)
             ZStack(alignment: .bottomTrailing) {
                 RaceNumber(progress: progress)
                     .offset(x: 2, y: 16) // the bar runs through the lower third of the digits
@@ -268,13 +272,23 @@ private struct RenderProgress: View {
                     .padding(.bottom, 8)
             }
             .padding(.top, -12) // the number's line box has empty space above the digits
-            HStack {
+            HStack(spacing: 8) {
                 Spacer()
-                Button("Cancel") { model.cancelExport() }
-                    .disabled(finishedAt != nil)
-                    .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
-                    .keyboardShortcut(.cancelAction)
+                if let r = result {
+                    if !r.toClipboard {
+                        Button { model.revealOutput() } label: { Label("Show in Finder", systemImage: "folder") }
+                            .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
+                    }
+                    Button("Done") { model.dismissExportResult() }
+                        .buttonStyle(GlideButtonStyle(kind: .primary, size: .large))
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Cancel") { model.cancelExport() }
+                        .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
+                        .keyboardShortcut(.cancelAction)
+                }
             }
+            .animation(.easeOut(duration: 0.2), value: result != nil)
         }
         .padding(24)
         .frame(width: 460)

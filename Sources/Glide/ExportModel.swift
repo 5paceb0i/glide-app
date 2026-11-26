@@ -52,6 +52,7 @@ extension AppModel {
             if let last = lastExport, last.fingerprint == fp, FileManager.default.fileExists(atPath: last.url.path) {
                 copyToPasteboard(last.url)
                 lastRenderSummary = "Copied \(last.url.lastPathComponent) to the clipboard (unchanged since the last export)."
+                exportResult = ExportResult(url: last.url, toClipboard: true)
                 phase = .ready
                 return
             }
@@ -60,6 +61,7 @@ extension AppModel {
             target = dir.appendingPathComponent(projectName + ".mp4")
         }
 
+        exportResult = nil
         phase = .rendering(0)
         renderTask = Task.detached(priority: .userInitiated) { [self] in
             do {
@@ -83,6 +85,11 @@ extension AppModel {
                         self.lastRenderSummary = "Copied \(target.lastPathComponent) to the clipboard (\(info)). Paste it anywhere."
                     } else {
                         self.lastRenderSummary = "Exported \(target.lastPathComponent) (\(info))."
+                    }
+                    if case .clipboard = destination {
+                        self.exportResult = ExportResult(url: target, toClipboard: true)
+                    } else {
+                        self.exportResult = ExportResult(url: target, toClipboard: false)
                     }
                     self.phase = .ready
                 }

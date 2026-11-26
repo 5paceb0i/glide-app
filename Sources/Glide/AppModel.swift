@@ -47,6 +47,18 @@ final class AppModel: ObservableObject {
     @Published var project: GlideProject?
     @Published var outputURL: URL?
     @Published var lastRenderSummary: String?
+    /// The finished export, shown in the export panel until dismissed.
+    @Published var exportResult: ExportResult?
+
+    struct ExportResult: Equatable {
+        let url: URL
+        let toClipboard: Bool
+    }
+
+    func dismissExportResult() {
+        exportResult = nil
+        if phase == .ready { phase = .idle }
+    }
     /// The export dialog (output size, codec, frame rate) is open.
     @Published var showExportSheet = false
     @Published var showCropSheet = false
@@ -242,6 +254,7 @@ final class AppModel: ObservableObject {
         self.project = project
         RecentProjects.noteOpened(project.url)
         outputURL = nil
+        exportResult = nil
         resetEditingState(edits: project.edits)
         if case .failed = phase { phase = .idle }
         preview.load(project: project, settings: settings)
