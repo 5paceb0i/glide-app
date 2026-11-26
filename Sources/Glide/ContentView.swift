@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
+    @State private var exportBlocking = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -23,7 +24,9 @@ struct ContentView: View {
                         }
                     }
                 }
-                .overlay { ExportOverlay() }
+                // While exporting, nothing underneath reacts at all (no clicks, hovers or cursors).
+                .allowsHitTesting(!exportBlocking)
+                .overlay { ExportOverlay(blocking: $exportBlocking) }
             } else {
                 PermissionsView()
             }
@@ -101,9 +104,12 @@ private struct NoticeToast: View {
     var body: some View {
         VStack {
             Spacer()
-            if visible, let m = message { toast(m).transition(.move(edge: .bottom).combined(with: .opacity)) }
+            HStack {
+                Spacer()
+                if visible, let m = message { toast(m).transition(.move(edge: .trailing).combined(with: .opacity)) }
+            }
         }
-        .padding(.bottom, 20)
+        .padding(16)
         .onChange(of: message) { _, _ in show() }
     }
 
@@ -130,7 +136,7 @@ private struct NoticeToast: View {
             if case .error = m { return Theme.record.opacity(0.4) } else { return Theme.border }
         }()))
         .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
-        .frame(maxWidth: 560)
+        .frame(maxWidth: 480, alignment: .trailing)
     }
 
     private func show() {
@@ -238,9 +244,11 @@ private struct EmptyState: View {
 }
 
 /// Export progress and its result, over the whole window: while exporting, a scrim blocks the
-/// editor and the panel sits in the middle; afterwards a toast confirms at the bottom centre.
+/// editor and the panel sits in the middle; afterwards a toast confirms in the bottom-right corner.
 private struct ExportOverlay: View {
     @EnvironmentObject var model: AppModel
+    /// True while the panel is up, so the window can switch off interaction underneath.
+    @Binding var blocking: Bool
     /// When the export completed: drives the completion flourish.
     @State private var finishedAt: Date?
     /// After the flourish the panel goes away and a toast confirms the export.
@@ -256,10 +264,9 @@ private struct ExportOverlay: View {
         ZStack {
             if let p = exportProgress {
                 // Blocks clicks, scrolls and hovers on everything underneath.
-                Color.black.opacity(0.35)
+                Color.black.opacity(0.6)
                     .contentShape(Rectangle())
                     .onTapGesture {}
-                    .onHover { _ in }
                     .transition(.opacity)
                 RenderProgress(progress: p, finishedAt: finishedAt)
                     .transition(.scale(scale: 0.96).combined(with: .opacity))
@@ -267,6 +274,7 @@ private struct ExportOverlay: View {
             NoticeToast(success: complete ? model.exportResult : nil)
         }
         .animation(.easeOut(duration: 0.2), value: exportProgress == nil)
+        .onChange(of: exportProgress == nil, initial: true) { _, idle in blocking = !idle }
         .onChange(of: model.phase) { old, new in
             if case .rendering = old, new == .ready {
                 let start = Date()
