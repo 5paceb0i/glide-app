@@ -190,7 +190,7 @@ private struct EmptyState: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage)
+            Image(nsImage: RecentProjects.appIcon)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 96, height: 96)

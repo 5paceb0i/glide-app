@@ -4,6 +4,14 @@ import SwiftUI
 /// Projects opened recently, newest first. Stored as paths + dates in user defaults; projects
 /// in ~/Movies/Glide that were never opened here fall back to their modification date.
 enum RecentProjects {
+    /// The app icon from the bundle's asset catalog. `NSApp.applicationIconImage` goes through the
+    /// icon cache, which can still hold a generic icon for a freshly built app.
+    static var appIcon: NSImage {
+        if let i = NSImage(named: "AppIcon") { return i }
+        if let u = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"), let i = NSImage(contentsOf: u) { return i }
+        return NSApp.applicationIconImage
+    }
+
     struct Entry: Identifiable, Hashable {
         let url: URL
         let date: Date
@@ -66,10 +74,12 @@ enum RecentProjects {
 /// A minimal two-column table of recent projects: name (truncated) and when it was last opened.
 struct RecentProjectsTable: View {
     @EnvironmentObject var model: AppModel
-    @State private var entries: [RecentProjects.Entry] = []
+    // Loaded up front: `onAppear` never fires on a view with no content, so an empty-until-loaded
+    // table would never load.
+    @State private var entries: [RecentProjects.Entry] = RecentProjects.list(6)
 
     var body: some View {
-        Group {
+        VStack {
             if !entries.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
@@ -88,7 +98,6 @@ struct RecentProjectsTable: View {
                 .frame(width: 440)
             }
         }
-        .onAppear { entries = RecentProjects.list(6) }
     }
 
     private func open(_ e: RecentProjects.Entry) {
