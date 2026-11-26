@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A small pixel-art sakura (cherry blossom) that opens from a bud as the export progresses.
-/// Transparent: only the flower is drawn. Rasterised on a 4-pt grid, animated in steps.
+/// Transparent: only the flower is drawn. Rasterised on a 2-pt grid, animated in steps.
 struct SakuraBloom: View {
     let progress: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,7 +39,7 @@ struct SakuraBloom: View {
 
     /// `bloom` 0 = closed bud, 1 = fully open.
     static func draw(_ ctx: inout GraphicsContext, size: CGSize, bloom: Double, t: Double) {
-        let px: CGFloat = 4
+        let px: CGFloat = 2
         let n = Int(min(size.width, size.height) / px) // grid is n × n
         let c = Double(n) / 2
         let step = (t * 10).rounded(.down) / 10
@@ -124,19 +124,25 @@ struct SakuraBloom: View {
         // Stamens: filaments with yellow anthers, appearing as it opens.
         if s > 0.5 {
             let k = min((s - 0.5) / 0.4, 1)
-            let r0 = 0.1, r1 = 0.1 + 0.18 * k
+            let r0 = 0.1, r1 = 0.1 + 0.24 * k
             for i in 0..<10 {
                 let a = Double(i) * 2 * .pi / 10 + .pi / 10 + sway
                 var last: (Int, Int)?
-                for r in stride(from: r0, through: r1, by: 0.04) {
+                for r in stride(from: r0, through: r1, by: 0.02) {
                     let x = Int((c + cos(a) * r * c * 0.92).rounded(.down)), y = Int((c + sin(a) * r * c * 0.92).rounded(.down))
                     cell(x, y, filament)
                     last = (x, y)
                 }
                 if let (x, y) = last, k > 0.4 { cell(x, y, anther) }
             }
-            let ci = Int(c.rounded(.down))
-            for (x, y) in [(ci - 1, ci - 1), (ci, ci - 1), (ci - 1, ci), (ci, ci)] { cell(x, y, petalBase) }
+            // A small deep-pink centre the filaments grow from.
+            for y in 0..<n {
+                for x in 0..<n {
+                    let dx = Double(x) + 0.5 - c, dy = Double(y) + 0.5 - c
+                    if dx * dx + dy * dy <= pow(0.085 * c * 0.92, 2) { cell(x, y, filament) }
+                    else if dx * dx + dy * dy <= pow(0.12 * c * 0.92, 2) { cell(x, y, petalBase) }
+                }
+            }
         }
     }
 }
