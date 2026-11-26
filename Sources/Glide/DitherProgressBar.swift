@@ -201,21 +201,40 @@ private struct DitherCanvas: View, Animatable {
 /// The export percentage as a big, faint racing number: heavy, wide, slanted, cut through with
 /// speed lines. Sits behind the progress bar.
 struct RaceNumber: View {
+    /// A typeface for the number. `name == nil` is SF Pro, black and expanded.
+    struct Style {
+        var name: String?
+        var size: CGFloat
+        var skew: CGFloat // horizontal shear; 0 for faces that are already italic
+        var drop: CGFloat = 0 // vertical nudge so the bar crosses the lower third of the digits
+
+        static let sfExpanded = Style(name: nil, size: 76, skew: 0.22)
+        static let futuraCondensed = Style(name: "Futura-CondensedExtraBold", size: 88, skew: 0.2, drop: 12)
+        static let avenirCondensed = Style(name: "AvenirNextCondensed-HeavyItalic", size: 88, skew: 0, drop: 14)
+        static let current = futuraCondensed
+    }
+
     let progress: Double
+    var style: Style = .current
     @Environment(\.colorScheme) private var scheme
+
+    private func font(_ size: CGFloat) -> Font {
+        if let name = style.name { return .custom(name, fixedSize: size).monospacedDigit() }
+        return .system(size: size, weight: .black).width(.expanded).monospacedDigit()
+    }
 
     var body: some View {
         let value = Int((min(max(progress, 0), 1) * 100).rounded(.down))
         HStack(alignment: .firstTextBaseline, spacing: 2) {
             Text("\(value)")
-                .font(.system(size: 76, weight: .black).width(.expanded).monospacedDigit())
+                .font(font(style.size))
                 .contentTransition(.numericText(value: Double(value)))
             Text("%")
-                .font(.system(size: 30, weight: .black).width(.expanded))
+                .font(font(style.size * 0.4))
         }
-        .kerning(-2)
-        // Racing slant. The expanded black weight has no italic, so skew it (about the baseline area).
-        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.22, d: 1, tx: 16, ty: 0))
+        .kerning(style.name == nil ? -2 : 0)
+        // Racing slant for upright faces.
+        .transformEffect(CGAffineTransform(a: 1, b: 0, c: -style.skew, d: 1, tx: style.skew * 72, ty: 0))
         .foregroundStyle(LinearGradient(colors: scheme == .dark
                                             ? [Color(red: 0.49, green: 0.36, blue: 1), Color(red: 0.86, green: 0.8, blue: 1)]
                                             : [Color(red: 0.42, green: 0.3, blue: 0.96), Color(red: 0.65, green: 0.45, blue: 1)],
@@ -223,6 +242,7 @@ struct RaceNumber: View {
         .mask(SpeedLines())
         .opacity(scheme == .dark ? 0.2 : 0.16)
         .fixedSize()
+        .offset(y: style.drop)
         .animation(.snappy(duration: 0.3), value: value)
         .accessibilityHidden(true)
     }
