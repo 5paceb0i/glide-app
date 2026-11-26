@@ -47,15 +47,15 @@ struct ContentView: View {
 
 private struct MainPane: View {
     @EnvironmentObject var model: AppModel
-    /// When the export completed: drives the completion flourish. The panel then stays in its
-    /// "Exported" state until dismissed.
+    /// When the export completed: drives the completion flourish.
     @State private var finishedAt: Date?
-    /// After the flourish, the panel turns into a compact "Export complete" card.
+    /// After the flourish the panel goes away and a toast confirms the export.
     @State private var complete = false
 
     private var exportProgress: Double? {
         if case .rendering(let p) = model.phase { return p }
-        return model.exportResult == nil ? nil : 1
+        // Hold at 100 % while the flourish plays, then hand over to the toast.
+        return finishedAt != nil && !complete && model.exportResult != nil ? 1 : nil
     }
 
     var body: some View {
@@ -73,11 +73,10 @@ private struct MainPane: View {
                     EmptyState()
                 }
                 if let p = exportProgress {
-                    RenderProgress(progress: p, finishedAt: finishedAt, complete: complete && model.exportResult != nil)
-                        .onExitCommand { if model.exportResult != nil { model.dismissExportResult() } }
+                    RenderProgress(progress: p, finishedAt: finishedAt)
                         .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
-                NoticeToast()
+                NoticeToast(success: complete ? model.exportResult : nil)
             }
             .animation(.easeOut(duration: 0.2), value: model.phase == .idle)
             .onChange(of: model.phase) { old, new in
@@ -87,7 +86,7 @@ private struct MainPane: View {
                     complete = false
                     Task {
                         try? await Task.sleep(for: .seconds(1.25)) // let the flourish play
-                        if finishedAt == start { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { complete = true } }
+                        if finishedAt == start { withAnimation(.easeOut(duration: 0.25)) { complete = true } }
                     }
                 } else if new == .ready {
                     complete = true // nothing rendered (e.g. clipboard reuse): straight to the result
@@ -96,7 +95,7 @@ private struct MainPane: View {
                     complete = false
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: model.exportResult == nil)
+            .animation(.easeOut(duration: 0.25), value: complete)
             if model.project != nil {
                 Divider().overlay(Theme.border)
                 VStack(spacing: 8) {
@@ -115,52 +114,75 @@ private struct MainPane: View {
 /// status bar). Errors stay until dismissed.
 private struct NoticeToast: View {
     @EnvironmentObject var model: AppModel
+    /// The finished export to confirm, once the export panel has gone.
+    let success: AppModel.ExportResult?
     @State private var visible = false
     @State private var hideTask: Task<Void, Never>?
 
-    private var message: (text: String, isError: Bool)? {
-        switch model.phase {
-        case .failed(let msg): return (msg, true)
-        default: return nil
-        }
+    private enum Message: Equatable {
+        case error(String)
+        case done(AppModel.ExportResult)
+    }
+
+    private var message: Message? {
+        if case .failed(let msg) = model.phase { return .error(msg) }
+        if let success { return .done(success) }
+        return nil
     }
 
     var body: some View {
         VStack {
             Spacer()
-            if visible, let m = message {
-                HStack(spacing: 10) {
-                    Image(systemName: m.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(m.isError ? Theme.record : Color.green)
-                    Text(m.text)
-                        .font(.system(size: 12))
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                    Button { withAnimation(.easeOut(duration: 0.2)) { visible = false } } label: { Image(systemName: "xmark") }
-                        .buttonStyle(IconButtonStyle(size: 22))
-                }
-                .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(m.isError ? Theme.record.opacity(0.4) : Theme.border))
-                .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
-                .frame(maxWidth: 560)
-                .padding(.bottom, 14)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+            HStack {
+                Spacer()
+                if visible, let m = message { toast(m).transition(.move(edge: .trailing).combined(with: .opacity)) }
             }
         }
-        .onChange(of: model.phase) { _, _ in show() }
+        .padding(16)
+        .onChange(of: message) { _, _ in show() }
+    }
+
+    @ViewBuilder private func toast(_ m: Message) -> some View {
+        HStack(spacing: 10) {
+            switch m {
+            case .error(let text):
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.record)
+                Text(text).font(.system(size: 12)).lineLimit(2).truncationMode(.middle)
+            case .done(let r):
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                Text(r.toClipboard ? "Copied to clipboard" : "Export complete").font(.system(size: 12, weight: .medium))
+                if !r.toClipboard {
+                    Button { model.revealOutput() } label: { Label("Show in Folder", systemImage: "folder") }
+                        .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+                }
+            }
+            Button { close() } label: { Image(systemName: "xmark") }
+                .buttonStyle(IconButtonStyle(size: 22))
+        }
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder({
+            if case .error = m { return Theme.record.opacity(0.4) } else { return Theme.border }
+        }()))
+        .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+        .frame(maxWidth: 480, alignment: .trailing)
     }
 
     private func show() {
         hideTask?.cancel()
         guard let m = message else { withAnimation(.easeOut(duration: 0.2)) { visible = false }; return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { visible = true }
-        guard !m.isError else { return }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { visible = true }
+        guard case .done = m else { return }
         hideTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.3)) { visible = false }
+            close()
         }
+    }
+
+    private func close() {
+        withAnimation(.easeOut(duration: 0.25)) { visible = false }
+        if case .done = message { model.dismissExportResult() }
     }
 }
 
@@ -254,28 +276,8 @@ private struct RenderProgress: View {
     @EnvironmentObject var model: AppModel
     let progress: Double
     var finishedAt: Date? = nil
-    var complete = false
 
     var body: some View {
-        Group {
-            if complete, let r = model.exportResult {
-                completeCard(r)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.92)).animation(.spring(response: 0.45, dampingFraction: 0.8).delay(0.08)),
-                                            removal: .opacity.animation(.easeOut(duration: 0.12))))
-            } else {
-                progressContent
-                    .transition(.opacity.animation(.easeOut(duration: 0.15)))
-            }
-        }
-        .padding(24)
-        .frame(width: complete ? 340 : 460)
-        .background(RoundedRectangle(cornerRadius: 18).fill(.regularMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.border))
-        .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
-        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: complete)
-    }
-
-    private var progressContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Exporting").font(.system(size: 16, weight: .medium))
             ZStack(alignment: .bottomTrailing) {
@@ -293,41 +295,11 @@ private struct RenderProgress: View {
                     .keyboardShortcut(.cancelAction)
             }
         }
-    }
-
-    private func completeCard(_ r: AppModel.ExportResult) -> some View {
-        VStack(spacing: 14) {
-            ZStack {
-                Circle().fill(Theme.accentSoft).frame(width: 56, height: 56)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(Theme.accent)
-                    .symbolEffect(.bounce, value: complete)
-            }
-            VStack(spacing: 4) {
-                Text(r.toClipboard ? "Copied to clipboard" : "Export complete")
-                    .font(.system(size: 16, weight: .medium))
-                Text(r.toClipboard ? "Paste it anywhere." : r.url.deletingPathExtension().lastPathComponent)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textMuted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .multilineTextAlignment(.center)
-            HStack(spacing: 8) {
-                if !r.toClipboard {
-                    Button { model.revealOutput() } label: {
-                        Label("Show in Finder", systemImage: "folder").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
-                }
-                Button { model.dismissExportResult() } label: { Text("Done").frame(maxWidth: .infinity) }
-                    .buttonStyle(GlideButtonStyle(kind: .primary, size: .large))
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 6)
-        }
-        .frame(maxWidth: .infinity)
+        .padding(24)
+        .frame(width: 460)
+        .background(RoundedRectangle(cornerRadius: 18).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.border))
+        .shadow(color: .black.opacity(0.3), radius: 24, y: 10)
     }
 }
 
