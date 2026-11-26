@@ -9,7 +9,7 @@ struct DitherProgressBar: View {
 
     static let barHeight: CGFloat = 30
     /// Room drawn outside the bar: above for the embers, around it for the glow.
-    static let rise: CGFloat = 40, side: CGFloat = 20, below: CGFloat = 12
+    static let rise: CGFloat = 40, side: CGFloat = 28, below: CGFloat = 40
 
     var body: some View {
         Color.clear
@@ -212,7 +212,7 @@ struct RaceNumber: View {
         static let futuraCondensed = Style(name: "Futura-CondensedExtraBold", size: 124, skew: 0.2, drop: 18)
         static let avenirCondensed = Style(name: "AvenirNextCondensed-HeavyItalic", size: 124, skew: 0, drop: 20)
         static let krungthep = Style(name: "Krungthep", size: 104, skew: 0.12, drop: -10)
-        static let current = krungthep
+        static let current = futuraCondensed
     }
 
     let progress: Double
@@ -226,10 +226,22 @@ struct RaceNumber: View {
 
     var body: some View {
         let value = Int((min(max(progress, 0), 1) * 100).rounded(.down))
+        let digits = Array(String(value))
         HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text("\(value)")
-                .font(font(style.size))
-                .contentTransition(.numericText(value: Double(value)))
+            // One slot per digit place (keyed from the right, so places stay put as the number grows).
+            // A changed digit slides up out of its slot as the new one slides in from below, linearly.
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                ForEach(digits.indices.map { (place: digits.count - 1 - $0, digit: digits[$0]) }, id: \.place) { d in
+                    ZStack {
+                        Text(String(d.digit))
+                            .font(font(style.size))
+                            .id("\(d.place)-\(d.digit)")
+                            .transition(.asymmetric(
+                                insertion: .offset(y: style.size * 0.4).combined(with: .opacity),
+                                removal: .offset(y: -style.size * 0.4).combined(with: .opacity)))
+                    }
+                }
+            }
             Text("%")
                 .font(font(style.size * 0.4))
         }
@@ -243,7 +255,7 @@ struct RaceNumber: View {
         .opacity(scheme == .dark ? 0.2 : 0.16)
         .fixedSize()
         .offset(y: style.drop)
-        .animation(.snappy(duration: 0.3), value: value)
+        .animation(.linear(duration: 0.22), value: value)
         .accessibilityHidden(true)
     }
 }
