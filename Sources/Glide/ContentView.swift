@@ -23,6 +23,7 @@ struct ContentView: View {
                         }
                     }
                 }
+                .overlay { ExportOverlay() }
             } else {
                 PermissionsView()
             }
@@ -47,16 +48,6 @@ struct ContentView: View {
 
 private struct MainPane: View {
     @EnvironmentObject var model: AppModel
-    /// When the export completed: drives the completion flourish.
-    @State private var finishedAt: Date?
-    /// After the flourish the panel goes away and a toast confirms the export.
-    @State private var complete = false
-
-    private var exportProgress: Double? {
-        if case .rendering(let p) = model.phase { return p }
-        // Hold at 100 % while the flourish plays, then hand over to the toast.
-        return finishedAt != nil && !complete && model.exportResult != nil ? 1 : nil
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -72,30 +63,7 @@ private struct MainPane: View {
                 } else {
                     EmptyState()
                 }
-                if let p = exportProgress {
-                    RenderProgress(progress: p, finishedAt: finishedAt)
-                        .transition(.scale(scale: 0.96).combined(with: .opacity))
-                }
-                NoticeToast(success: complete ? model.exportResult : nil)
             }
-            .animation(.easeOut(duration: 0.2), value: model.phase == .idle)
-            .onChange(of: model.phase) { old, new in
-                if case .rendering = old, new == .ready {
-                    let start = Date()
-                    finishedAt = start
-                    complete = false
-                    Task {
-                        try? await Task.sleep(for: .seconds(1.25)) // let the flourish play
-                        if finishedAt == start { withAnimation(.easeOut(duration: 0.25)) { complete = true } }
-                    }
-                } else if new == .ready {
-                    complete = true // nothing rendered (e.g. clipboard reuse): straight to the result
-                } else {
-                    finishedAt = nil
-                    complete = false
-                }
-            }
-            .animation(.easeOut(duration: 0.25), value: complete)
             if model.project != nil {
                 Divider().overlay(Theme.border)
                 VStack(spacing: 8) {
@@ -133,12 +101,9 @@ private struct NoticeToast: View {
     var body: some View {
         VStack {
             Spacer()
-            HStack {
-                Spacer()
-                if visible, let m = message { toast(m).transition(.move(edge: .trailing).combined(with: .opacity)) }
-            }
+            if visible, let m = message { toast(m).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
-        .padding(16)
+        .padding(.bottom, 20)
         .onChange(of: message) { _, _ in show() }
     }
 
@@ -165,7 +130,7 @@ private struct NoticeToast: View {
             if case .error = m { return Theme.record.opacity(0.4) } else { return Theme.border }
         }()))
         .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
-        .frame(maxWidth: 480, alignment: .trailing)
+        .frame(maxWidth: 560)
     }
 
     private func show() {
@@ -269,6 +234,55 @@ private struct EmptyState: View {
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 8)
         .onAppear { withAnimation(.easeOut(duration: 0.35)) { appeared = true } }
+    }
+}
+
+/// Export progress and its result, over the whole window: while exporting, a scrim blocks the
+/// editor and the panel sits in the middle; afterwards a toast confirms at the bottom centre.
+private struct ExportOverlay: View {
+    @EnvironmentObject var model: AppModel
+    /// When the export completed: drives the completion flourish.
+    @State private var finishedAt: Date?
+    /// After the flourish the panel goes away and a toast confirms the export.
+    @State private var complete = false
+
+    private var exportProgress: Double? {
+        if case .rendering(let p) = model.phase { return p }
+        // Hold at 100 % while the flourish plays, then hand over to the toast.
+        return finishedAt != nil && !complete && model.exportResult != nil ? 1 : nil
+    }
+
+    var body: some View {
+        ZStack {
+            if let p = exportProgress {
+                // Blocks clicks, scrolls and hovers on everything underneath.
+                Color.black.opacity(0.35)
+                    .contentShape(Rectangle())
+                    .onTapGesture {}
+                    .onHover { _ in }
+                    .transition(.opacity)
+                RenderProgress(progress: p, finishedAt: finishedAt)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
+            }
+            NoticeToast(success: complete ? model.exportResult : nil)
+        }
+        .animation(.easeOut(duration: 0.2), value: exportProgress == nil)
+        .onChange(of: model.phase) { old, new in
+            if case .rendering = old, new == .ready {
+                let start = Date()
+                finishedAt = start
+                complete = false
+                Task {
+                    try? await Task.sleep(for: .seconds(1.25)) // let the flourish play
+                    if finishedAt == start { withAnimation(.easeOut(duration: 0.25)) { complete = true } }
+                }
+            } else if new == .ready {
+                complete = true // nothing rendered (e.g. clipboard reuse): straight to the result
+            } else {
+                finishedAt = nil
+                complete = false
+            }
+        }
     }
 }
 
