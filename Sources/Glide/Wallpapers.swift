@@ -199,20 +199,36 @@ private struct ChooseImageTile: View {
     }
 }
 
-/// Wallpaper / Mesh / Gradient pills.
+/// Wallpaper / Mesh / Gradient pills. One highlight capsule slides to the selected pill (rather
+/// than a matchedGeometryEffect between per-pill capsules: interrupting that animation by clicking
+/// again mid-slide left two capsules claiming the same geometry and crashed the app in a layout loop).
 struct SubtabPills<T: Hashable>: View {
     let items: [(T, String)]
     @Binding var selection: T
-    @Namespace private var ns
+
+    private static var spacing: CGFloat { 2 }
 
     var body: some View {
-        HStack(spacing: 2) {
+        let index = CGFloat(items.firstIndex { $0.0 == selection } ?? 0)
+        HStack(spacing: Self.spacing) {
             ForEach(items, id: \.0) { item in
-                Pill(title: item.1, selected: selection == item.0, ns: ns) {
+                Pill(title: item.1, selected: selection == item.0) {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selection = item.0 }
                 }
             }
         }
+        .background(alignment: .leading) {
+            GeometryReader { g in
+                let n = CGFloat(max(items.count, 1))
+                let w = (g.size.width - Self.spacing * (n - 1)) / n
+                Capsule().fill(Theme.accent.opacity(0.3))
+                    .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.55)))
+                    .frame(width: w, height: g.size.height)
+                    .offset(x: index * (w + Self.spacing))
+            }
+            .allowsHitTesting(false)
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: index)
         .padding(3)
         .background(Capsule().fill(Theme.canvas.opacity(0.4)))
         .overlay(Capsule().strokeBorder(Theme.border))
@@ -221,7 +237,6 @@ struct SubtabPills<T: Hashable>: View {
     private struct Pill: View {
         let title: String
         let selected: Bool
-        let ns: Namespace.ID
         let action: () -> Void
         @State private var hovering = false
 
@@ -229,16 +244,9 @@ struct SubtabPills<T: Hashable>: View {
             Button(action: action) {
                 Text(title)
                     .font(.system(size: 12))
-                    .foregroundStyle(selected ? Color.primary : hovering ? Color.primary : Theme.textMuted)
+                    .foregroundStyle(selected || hovering ? Color.primary : Theme.textMuted)
                     .frame(maxWidth: .infinity)
                     .frame(height: 24)
-                    .background {
-                        if selected {
-                            Capsule().fill(Theme.accent.opacity(0.3))
-                                .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.55)))
-                                .matchedGeometryEffect(id: "pill", in: ns)
-                        }
-                    }
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
