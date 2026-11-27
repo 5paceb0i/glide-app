@@ -281,13 +281,15 @@ private struct BackgroundTab: View {
 
     /// The group holding the current background.
     private var currentGroup: BackgroundGroup {
-        if model.settings.background == "image" { return .wallpaper }
+        // Wallpapers are hidden for now (switching to them crashed the app); an image background
+        // still in use just opens on Mesh.
+        if model.settings.background == "image" { return .mesh }
         return BackgroundPreset.named(model.settings.background).isLinear ? .gradient : .mesh
     }
 
     var body: some View {
         Card("Background") {
-            SubtabPills(items: [(BackgroundGroup.wallpaper, "Wallpaper"), (.mesh, "Mesh"), (.gradient, "Gradient")],
+            SubtabPills(items: [(BackgroundGroup.mesh, "Mesh"), (.gradient, "Gradient")],
                         selection: $group)
             Group {
                 switch group {
