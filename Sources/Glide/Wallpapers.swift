@@ -79,20 +79,52 @@ struct WallpaperGrid: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                ChooseImageTile { if let p = Wallpapers.chooseImage() { select(p) } }
-                if let custom = model.settings.backgroundImagePath, !items.contains(where: { $0.path == custom }) {
-                    WallpaperTile(name: (custom as NSString).lastPathComponent, path: custom, selected: selectedPath == custom) {
-                        select(custom)
+            // Eager rows, not a LazyVGrid: the lazy grid's squares inside the settings scroll view
+            // could drive AppKit into an endless layout loop (a crash on opening this subtab).
+            let rows = tileRows
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(rows.indices, id: \.self) { r in
+                    GridRow {
+                        ForEach(rows[r]) { tile in cell(tile) }
+                        // Pad a short last row so its tiles keep the same width as the others.
+                        ForEach(0..<(Self.columns - rows[r].count), id: \.self) { _ in Color.clear.gridCellUnsizedAxes(.vertical) }
                     }
-                }
-                ForEach(items) { w in
-                    WallpaperTile(name: w.name, path: w.path, selected: selectedPath == w.path) { select(w.path) }
                 }
             }
             Hint(items.isEmpty
                  ? "No macOS wallpapers found on this Mac. Choose any image instead."
                  : "Wallpapers installed on this Mac. Download more in System Settings › Wallpaper.")
+        }
+    }
+
+    private static let columns = 4
+
+    private enum Tile: Identifiable {
+        case choose
+        case image(name: String, path: String)
+        var id: String {
+            switch self {
+            case .choose: return "+choose"
+            case .image(_, let path): return path
+            }
+        }
+    }
+
+    private var tileRows: [[Tile]] {
+        var tiles: [Tile] = [.choose]
+        if let custom = model.settings.backgroundImagePath, !items.contains(where: { $0.path == custom }) {
+            tiles.append(.image(name: (custom as NSString).lastPathComponent, path: custom))
+        }
+        tiles += items.map { .image(name: $0.name, path: $0.path) }
+        return stride(from: 0, to: tiles.count, by: Self.columns).map { Array(tiles[$0..<min($0 + Self.columns, tiles.count)]) }
+    }
+
+    @ViewBuilder private func cell(_ tile: Tile) -> some View {
+        switch tile {
+        case .choose:
+            ChooseImageTile { if let p = Wallpapers.chooseImage() { select(p) } }
+        case .image(let name, let path):
+            WallpaperTile(name: name, path: path, selected: selectedPath == path) { select(path) }
         }
     }
 
@@ -134,8 +166,9 @@ private struct WallpaperTile: View {
         .pointerCursor()
         .help(name)
         .task(id: path) {
-            let img = await Wallpapers.thumbnail(path)
-            withAnimation(.easeOut(duration: 0.2)) { image = img }
+            // Set without an animation: animated inserts across a dozen tiles kept the settings
+            // scroll view re-laying out while it rendered.
+            image = await Wallpapers.thumbnail(path)
         }
     }
 }
