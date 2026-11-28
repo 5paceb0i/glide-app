@@ -49,12 +49,10 @@
   .hero { text-align: center; padding: 56px 0 24px; }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
-  /* Aurora: a curtain of thin rays rising from under the icon, drawn by the script. The icon
-     covers the middle, so the rays show at its sides and just below it. */
-  .aurora { position: absolute; left: 50%; bottom: -18px; width: 460px; height: 170px; transform: translateX(-50%);
-    pointer-events: none; filter: blur(0.6px);
-    -webkit-mask: linear-gradient(to right, transparent, #000 28%, #000 72%, transparent);
-            mask: linear-gradient(to right, transparent, #000 28%, #000 72%, transparent); }
+  /* Aurora: a fan of light from behind the icon's bottom-right corner whose ragged edge ripples.
+     Drawn by the script; the icon covers its source, so only the glow past the corner shows. */
+  .aurora { position: absolute; left: 50%; top: 50%; width: 240px; height: 240px; transform: translate(-50%, -50%);
+    pointer-events: none; filter: blur(1.2px); }
   h1 {
     margin: 22px auto 14px; max-width: 900px;
     font-size: clamp(34px, 6vw, 58px); line-height: 1.06; letter-spacing: -0.025em; font-weight: 700;
@@ -529,9 +527,10 @@
 })();
 
 
-// Aurora behind the icon: vertical rays whose heights follow two travelling ridge waves, so
-// sharp peaks rise, fall and drift sideways. Bright whitish violet at the base, fading to violet
-// and then nothing at the top. Still frame with reduced motion; paused while off screen.
+// Aurora behind the icon: thin wedges fanning out from a point near its bottom-right corner.
+// Each wedge's length follows travelling sharp-peaked waves, so the outer edge is a row of
+// spikes that rise, fall and slide around the corner. Whitish violet near the icon, fading to
+// violet and then nothing. Still frame with reduced motion; paused while off screen.
 (() => {
   const canvas = document.querySelector(".aurora");
   if (!canvas) return;
@@ -551,22 +550,28 @@
     const t = ms / 1000;
     ctx.clearRect(0, 0, w, h);
     ctx.globalCompositeOperation = "lighter";
-    const step = 2;
-    for (let x = 0; x < w; x += step) {
-      const base = h - 22 + 5 * Math.sin(x * 0.018 + t * 0.5);                 // the curtain's wavy hem
-      const peaks = 0.55 * ridge(x * 0.03 + t * 0.7, 3)
-                  + 0.45 * ridge(x * 0.067 - t * 1.1 + 1.7, 6)
-                  + 0.25 * ridge(x * 0.013 + t * 0.35 + 4, 2);
-      const flicker = 0.75 + 0.25 * Math.sin(x * 0.9 + t * 5.3) * Math.sin(x * 0.37 - t * 3.1);
-      const top = base - (14 + peaks * (h - 40)) * flicker;
-      const g = ctx.createLinearGradient(0, base, 0, top);
-      const a = 0.35 + 0.45 * peaks;
-      g.addColorStop(0, `rgba(236, 228, 255, ${a})`);
-      g.addColorStop(0.18, `rgba(196, 170, 255, ${a * 0.8})`);
-      g.addColorStop(0.55, `rgba(139, 92, 255, ${a * 0.45})`);
+    const icon = 112, ox = w / 2 + icon * 0.22, oy = h / 2 + icon * 0.22;  // source, hidden behind the icon
+    const reach = icon * 0.42;                                             // past the corner: about the icon's edge
+    const from = -0.35, to = Math.PI / 2 + 0.35, n = 110;                  // right edge, around the corner, bottom edge
+    for (let i = 0; i < n; i++) {
+      const a0 = from + (to - from) * (i / n), a1 = from + (to - from) * ((i + 0.8) / n);
+      const u = i / n;
+      const spikes = 0.6 * ridge(u * 9 + t * 0.9, 4) + 0.4 * ridge(u * 17 - t * 1.4 + 1.3, 7) + 0.3 * ridge(u * 4 + t * 0.4, 2);
+      const fade = Math.sin(Math.PI * u);                                  // quieter at both ends of the fan
+      const len = reach + (10 + spikes * icon * 0.32) * (0.45 + 0.55 * fade);
+      const alpha = (0.16 + 0.22 * spikes) * (0.4 + 0.6 * fade);
+      const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, len);
+      g.addColorStop(0, `rgba(236, 228, 255, ${alpha})`);
+      g.addColorStop(reach / len, `rgba(222, 210, 255, ${alpha})`);
+      g.addColorStop(Math.min(0.97, (reach + 10) / len), `rgba(167, 130, 255, ${alpha * 0.8})`);
       g.addColorStop(1, "rgba(124, 92, 255, 0)");
       ctx.fillStyle = g;
-      ctx.fillRect(x, top, step - 0.6, base - top + 3);
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(ox + Math.cos(a0) * len, oy + Math.sin(a0) * len);
+      ctx.lineTo(ox + Math.cos(a1) * len, oy + Math.sin(a1) * len);
+      ctx.closePath();
+      ctx.fill();
     }
     ctx.globalCompositeOperation = "source-over";
     if (running) raf = requestAnimationFrame(draw);
