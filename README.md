@@ -78,6 +78,10 @@ pick it up within a day, or straight away with **Glide › Check for Updates…*
 
 For a local test of the install experience without releasing: `scripts/package.sh --quarantine`.
 
+The download page lives in `site/` and is published to https://5paceb0i.github.io/glide-app/ by
+`.github/workflows/pages.yml` whenever `site/` changes on `main`. Its Download button always fetches the newest
+release's DMG, so it needs no edits per release.
+
 ## Layout
 
 - `Sources/GlideCore/Model`: manifest, event log, `RenderSettings`, project I/O

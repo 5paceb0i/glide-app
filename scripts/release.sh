@@ -5,7 +5,9 @@
 #
 # Usage: scripts/release.sh <version>      e.g. scripts/release.sh 0.2
 #
-# Output: dist/release/Glide-<version>.dmg and dist/release/appcast.xml
+# Output: dist/release/Glide.dmg and dist/release/appcast.xml
+# The DMG is always named Glide.dmg so .../releases/latest/download/Glide.dmg (the website's
+# download link) always points at the newest version.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,7 +27,7 @@ echo "Version $VERSION (build $BUILD)"
 scripts/package.sh --require-identity
 
 rm -rf dist/release && mkdir -p dist/release
-mv "dist/Glide-$VERSION.dmg" dist/release/
+mv "dist/Glide-$VERSION.dmg" dist/release/Glide.dmg
 "$TOOLS/generate_appcast" \
     --download-url-prefix "https://github.com/$REPO/releases/download/v$VERSION/" \
     --full-release-notes-url "https://github.com/$REPO/releases/tag/v$VERSION" \
@@ -37,7 +39,7 @@ rm -rf dist/release/old_updates
 cat <<EOF
 
 Ready in dist/release:
-  Glide-$VERSION.dmg
+  Glide.dmg
   appcast.xml
 
 To publish:

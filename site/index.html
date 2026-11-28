@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glide — screen recordings that look edited</title>
+<meta name="description" content="Glide is a free, open-source screen recorder for macOS with automatic zoom, a smooth cursor and motion blur. Record, polish, export.">
+<meta property="og:title" content="Glide — screen recordings that look edited">
+<meta property="og:description" content="A free screen recorder for macOS with automatic zoom, a smooth cursor and motion blur.">
+<meta property="og:image" content="icon.png">
+<link rel="icon" href="favicon.png">
+<style>
+  :root {
+    --bg: #0b0b10;
+    --surface: #14141b;
+    --raised: #1c1c25;
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #ececf2;
+    --muted: #9a9aa8;
+    --accent: #7c5cff;
+    --violet: #a772ff;
+    --lavender: #d4c6ff;
+    --radius: 14px;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--lavender); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+  /* Header */
+  header { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 600; font-size: 17px; }
+  .brand:hover { text-decoration: none; }
+  .brand img { width: 28px; height: 28px; }
+  nav { display: flex; gap: 22px; font-size: 14px; }
+  nav a { color: var(--muted); }
+  nav a:hover { color: var(--text); text-decoration: none; }
+
+  /* Hero */
+  .hero { text-align: center; padding: 56px 0 24px; }
+  .hero .icon { width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
+  h1 {
+    margin: 22px auto 14px; max-width: 760px;
+    font-size: clamp(34px, 6vw, 58px); line-height: 1.06; letter-spacing: -0.025em; font-weight: 700;
+  }
+  h1 em { font-style: normal; background: linear-gradient(100deg, var(--violet), var(--lavender)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { margin: 0 auto; max-width: 600px; color: var(--muted); font-size: clamp(16px, 2.2vw, 19px); }
+
+  .cta { margin: 32px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .download {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 26px; border-radius: 12px;
+    background: var(--accent); color: #fff; font-weight: 600; font-size: 17px;
+    box-shadow: 0 10px 30px rgba(124, 92, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    transition: background 0.15s ease, box-shadow 0.15s ease;
+  }
+  .download:hover { text-decoration: none; background: #8a6cff; box-shadow: 0 12px 36px rgba(124, 92, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+  .download svg { width: 18px; height: 18px; }
+  .meta { color: var(--muted); font-size: 13.5px; }
+
+  /* Dithered bar: the export progress bar from the app, as a banner. */
+  .bar-wrap { margin: 44px auto 0; max-width: 760px; }
+  #dither { display: block; width: 100%; height: 120px; }
+
+  /* Sections */
+  section { padding: 72px 0 8px; }
+  h2 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -0.02em; margin: 0 0 10px; text-align: center; }
+  .sub { text-align: center; color: var(--muted); margin: 0 auto 36px; max-width: 560px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px 22px 20px;
+  }
+  .card .glyph {
+    width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+    background: rgba(124, 92, 255, 0.16); color: var(--lavender); margin-bottom: 14px;
+  }
+  .card .glyph svg { width: 19px; height: 19px; }
+  .card h3 { margin: 0 0 6px; font-size: 16.5px; letter-spacing: -0.01em; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+  /* Install steps */
+  .steps { counter-reset: step; display: grid; gap: 12px; max-width: 680px; margin: 0 auto; padding: 0; list-style: none; }
+  .steps li {
+    counter-increment: step; position: relative;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px 20px 18px 66px; color: var(--muted); font-size: 15px;
+  }
+  .steps li::before {
+    content: counter(step); position: absolute; left: 20px; top: 16px;
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(124, 92, 255, 0.18); color: var(--lavender); font-weight: 600; font-size: 14px;
+  }
+  .steps strong { color: var(--text); font-weight: 600; }
+  .note { max-width: 680px; margin: 18px auto 0; color: var(--muted); font-size: 14px; text-align: center; }
+  kbd {
+    font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text);
+    background: var(--raised); border: 1px solid var(--border); border-bottom-width: 2px;
+    border-radius: 5px; padding: 1px 6px;
+  }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--lavender); }
+
+  /* FAQ */
+  .faq { max-width: 680px; margin: 0 auto; }
+  details { border-bottom: 1px solid var(--border); padding: 16px 2px; }
+  summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 20px; line-height: 1; }
+  details[open] summary::after { content: "–"; }
+  details p { color: var(--muted); margin: 10px 0 0; font-size: 15px; }
+
+  footer { margin-top: 80px; padding: 28px 0 40px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13.5px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+  @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) {
+    .wrap { padding: 0 16px; }
+    nav { gap: 14px; }
+    nav .hide-sm { display: none; }
+    .grid { grid-template-columns: 1fr; }
+    .steps li { padding-left: 58px; }
+    .steps li::before { left: 16px; }
+    #dither { height: 90px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <a class="brand" href="./"><img src="favicon.png" alt="">Glide</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a class="hide-sm" href="#faq">FAQ</a>
+      <a href="https://github.com/5paceb0i/glide-app">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <img class="icon" src="icon.png" alt="Glide app icon" width="112" height="112">
+      <h1>Screen recordings that look <em>edited</em>, straight away.</h1>
+      <p class="lede">Glide is a free screen recorder for Mac. It zooms in on what you click, glides the cursor smoothly and adds motion blur, so a quick recording looks like a polished demo.</p>
+
+      <div class="cta">
+        <a class="download" id="download" href="https://github.com/5paceb0i/glide-app/releases/latest/download/Glide.dmg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+          <span>Download for Mac</span>
+        </a>
+        <span class="meta" id="download-meta">Free · macOS 14 Sonoma or later · Apple silicon</span>
+      </div>
+
+      <div class="bar-wrap" aria-hidden="true"><canvas id="dither"></canvas></div>
+    </div>
+
+    <section id="features">
+      <h2>Record once. It's already polished.</h2>
+      <p class="sub">Glide records your screen, your clicks and your cursor separately, then puts them back together beautifully. Change anything afterwards.</p>
+      <div class="grid">
+        <div class="card">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg></div>
+          <h3>Automatic zoom</h3>
+          <p>Glide follows where you click and zooms in smoothly, then eases back out. Move, resize or delete any zoom on the timeline.</p>
+        </div>
+        <div class="card">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3l12 9-5.5 1.2L15 20l-2.6 1.1-2.6-6.4L6 18z"/></svg></div>
+          <h3>Smooth cursor</h3>
+          <p>The cursor is redrawn on a gentle spring, so shaky mouse movements glide. Make it bigger and add a ripple on every click.</p>
+        </div>
+        <div class="card">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h9M3 12h12M4 16h9"/><circle cx="18" cy="12" r="3"/></svg></div>
+          <h3>Motion blur</h3>
+          <p>Fast pans and zooms get real motion blur, like a camera, so movement feels natural instead of choppy.</p>
+        </div>
+        <div class="card">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg></div>
+          <h3>Beautiful backgrounds</h3>
+          <p>Frame your recording on your Mac's wallpapers, soft mesh gradients or your own image, with padding, rounded corners and shadow.</p>
+        </div>
+        <div class="card">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg></div>
+          <h3>Camera and audio</h3>
+          <p>Add your webcam as a bubble that shrinks out of the way when zoomed in. Record system audio and your microphone, with volume per track.</p>
+        </div>
+        <div class="card">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></div>
+          <h3>Keystrokes on screen</h3>
+          <p>Show the shortcuts you press as on-screen keycaps, all of them or just the ones with ⌘, so viewers can follow along.</p>
+        </div>
+        <div class="card">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h18M3 12h18M3 17h18"/><path d="M8 4v6M15 9v6"/></svg></div>
+          <h3>Simple timeline</h3>
+          <p>Trim the start and end, speed up slow parts up to 3×, crop to what matters, and undo anything.</p>
+        </div>
+        <div class="card">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg></div>
+          <h3>Export or copy</h3>
+          <p>Export an MP4 up to 4K at 60 fps, or copy the video straight to the clipboard and paste it into Slack, Mail or anywhere else.</p>
+        </div>
+        <div class="card">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+          <h3>Private by design</h3>
+          <p>Everything stays on your Mac. No account, no uploads, no tracking. Glide is free and open source.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Installing Glide</h2>
+      <p class="sub">Glide is free and isn't sold through the App Store, so macOS asks you to confirm it the first time you open it. It takes a few seconds.</p>
+      <ol class="steps">
+        <li><strong>Download Glide</strong> with the button above and open the downloaded <code>Glide.dmg</code>.</li>
+        <li><strong>Drag Glide into your Applications folder</strong>, then open it from there.</li>
+        <li>macOS says it <strong>can't verify Glide</strong>. Click <strong>Done</strong>, that's expected for apps that aren't from the App Store.</li>
+        <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong> next to the message about Glide. Confirm with your password or Touch ID.</li>
+        <li><strong>Open Glide again.</strong> The first time you record, allow <strong>Screen Recording</strong> (and the camera or microphone if you use them).</li>
+      </ol>
+      <p class="note">You only do this once. Glide updates itself after that: you'll get a notice when a new version is out, and it installs with one click.</p>
+    </section>
+
+    <section id="faq">
+      <h2>Questions</h2>
+      <div class="faq">
+        <details>
+          <summary>Is Glide really free?</summary>
+          <p>Yes. No trial, no watermark, no account. The source code is on <a href="https://github.com/5paceb0i/glide-app">GitHub</a>.</p>
+        </details>
+        <details>
+          <summary>Why does macOS warn me when I open it?</summary>
+          <p>macOS warns about any app that isn't distributed through the App Store or signed with a paid Apple developer account. Glide is neither (yet), so you confirm it once in System Settings, as shown above. You can read every line of its code on GitHub.</p>
+        </details>
+        <details>
+          <summary>Which Macs does it run on?</summary>
+          <p>Macs with Apple silicon (M1 or newer) running macOS 14 Sonoma or later. Intel Macs aren't supported yet.</p>
+        </details>
+        <details>
+          <summary>Where are my recordings saved?</summary>
+          <p>In <code>Movies/Glide</code> in your home folder. Each recording is a project you can reopen and edit again later; exported videos go wherever you choose.</p>
+        </details>
+        <details>
+          <summary>How do I stop a recording?</summary>
+          <p>Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>2</kbd>, or click Glide's icon in the menu bar.</p>
+        </details>
+        <details>
+          <summary>How do updates work?</summary>
+          <p>Glide checks for a new version once a day (or choose <strong>Glide → Check for Updates…</strong>). When there is one, it shows what's new and installs it for you.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Glide · a screen recorder for macOS</span>
+    <span><a href="https://github.com/5paceb0i/glide-app/releases">All releases</a> · <a href="https://github.com/5paceb0i/glide-app">Source code</a></span>
+  </div>
+</footer>
+
+<script>
+// Point the button at the newest release's DMG, and show its version. Falls back to the fixed
+// "latest/download/Glide.dmg" link already in the HTML if GitHub can't be reached.
+(async () => {
+  try {
+    const res = await fetch("https://api.github.com/repos/5paceb0i/glide-app/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
+    if (!res.ok) return;
+    const release = await res.json();
+    const dmg = (release.assets || []).find(a => a.name.toLowerCase().endsWith(".dmg"));
+    if (dmg) document.getElementById("download").href = dmg.browser_download_url;
+    const version = (release.tag_name || "").replace(/^v/, "");
+    if (version) {
+      const meta = document.getElementById("download-meta");
+      meta.textContent = `Version ${version} · ` + meta.textContent;
+    }
+  } catch (_) { /* keep the fallback link */ }
+})();
+
+// The dithered progress bar from Glide's export screen: a pixel fill that gets denser toward a
+// glowing leading edge, with embers rising from it. Loops slowly; still when reduced motion is on.
+(() => {
+  const canvas = document.getElementById("dither");
+  const ctx = canvas.getContext("2d");
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const hash = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  let w = 0, h = 0, dpr = 1;
+  const embers = [];
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = canvas.getBoundingClientRect();
+    w = r.width; h = r.height;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function frame(now) {
+    const t = now / 1000;
+    ctx.clearRect(0, 0, w, h);
+    const barH = 30, barY = h - barH - 18, side = 6, barW = w - side * 2;
+    const progress = reduce.matches ? 0.68 : 0.08 + 0.84 * ((Math.sin(t * 0.35 - 1.2) + 1) / 2);
+    const edge = side + barW * progress;
+    const pitch = 4, dot = 3;
+
+    // Track.
+    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    roundRect(side, barY, barW, barH, 8); ctx.fill();
+    ctx.save(); roundRect(side, barY, barW, barH, 8); ctx.clip();
+    // Faint grid everywhere, dithered fill behind the edge.
+    const slot = Math.floor(t * 8);
+    for (let y = barY + 2, r = 0; y < barY + barH - 1; y += pitch, r++) {
+      for (let x = side + 2, c = 0; x < side + barW - 1; x += pitch, c++) {
+        if (x > edge) { ctx.fillStyle = "rgba(255,255,255,0.05)"; ctx.fillRect(x, y, dot, dot); continue; }
+        const k = Math.max(0, 1 - (edge - x) / (barW * 0.55));          // 1 at the edge, 0 far behind
+        const ordered = (bayer[(r % 4) * 4 + (c % 4)] + 0.5) / 16;
+        const random = hash(c, r, slot);
+        const threshold = ordered * k + random * (1 - k);
+        const density = 0.18 + 0.8 * Math.pow(k, 1.4);
+        if (threshold < density) {
+          const tone = k + hash(c, r, slot + 7) * 0.2;
+          ctx.fillStyle = tone > 0.75 ? "#ffffff" : tone > 0.4 ? "#d4c6ff" : "#a772ff";
+          ctx.globalAlpha = 0.35 + 0.65 * k;
+          ctx.fillRect(x, y, dot, dot);
+          ctx.globalAlpha = 1;
+        } else if (hash(c, r, slot + 3) > 0.985) {                       // sparkles in the tail
+          ctx.fillStyle = "rgba(212,198,255,0.8)"; ctx.fillRect(x, y, dot, dot);
+        }
+      }
+    }
+    ctx.restore();
+
+    // Glowing leading edge.
+    const pulse = reduce.matches ? 1 : 0.8 + 0.2 * Math.sin(t * 3);
+    const g = ctx.createRadialGradient(edge, barY + barH / 2, 0, edge, barY + barH / 2, 46);
+    g.addColorStop(0, `rgba(167,114,255,${0.55 * pulse})`); g.addColorStop(1, "rgba(167,114,255,0)");
+    ctx.fillStyle = g; ctx.fillRect(edge - 60, barY - 30, 120, barH + 60);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(edge - 1, barY + 3, 2, barH - 6);
+
+    // Embers rising from the edge.
+    if (!reduce.matches) {
+      if (embers.length < 36 && Math.random() < 0.6) embers.push({ x: edge - Math.random() * 18, y: barY + barH * 0.4, vy: 18 + Math.random() * 34, vx: (Math.random() - 0.5) * 8, life: 0, max: 1.2 + Math.random() * 1.2 });
+      for (let i = embers.length - 1; i >= 0; i--) {
+        const e = embers[i];
+        e.life += 1 / 60; e.y -= e.vy / 60; e.x += e.vx / 60;
+        if (e.life > e.max || e.y < 0) { embers.splice(i, 1); continue; }
+        ctx.globalAlpha = 1 - e.life / e.max;
+        ctx.fillStyle = e.life < e.max * 0.3 ? "#ffffff" : "#d4c6ff";
+        ctx.fillRect(Math.round(e.x / 2) * 2, Math.round(e.y / 2) * 2, 2, 2);
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(frame);
+    }
+  }
+
+  function roundRect(x, y, rw, rh, rad) {
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y); ctx.arcTo(x + rw, y, x + rw, y + rh, rad); ctx.arcTo(x + rw, y + rh, x, y + rh, rad);
+    ctx.arcTo(x, y + rh, x, y, rad); ctx.arcTo(x, y, x + rw, y, rad); ctx.closePath();
+  }
+
+  resize();
+  window.addEventListener("resize", () => { resize(); if (reduce.matches) requestAnimationFrame(frame); });
+  reduce.addEventListener?.("change", () => requestAnimationFrame(frame));
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
