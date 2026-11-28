@@ -71,6 +71,31 @@
   .bar-wrap { margin: 44px auto 0; max-width: 760px; }
   #dither { display: block; width: 100%; height: 120px; }
 
+
+  /* Media */
+  .frame {
+    position: relative; border-radius: 16px; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--border);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+  }
+  .frame video, .frame img { display: block; width: 100%; height: auto; }
+  .hero-video { margin: 44px auto 0; max-width: 980px; box-shadow: 0 30px 90px rgba(124, 92, 255, 0.22), 0 20px 60px rgba(0, 0, 0, 0.5); }
+
+  .rows { display: grid; gap: 64px; }
+  .row { display: grid; grid-template-columns: 1.45fr 1fr; gap: 44px; align-items: center; }
+  .row:nth-child(even) .frame { order: 2; }
+  .row h3 { margin: 0 0 10px; font-size: 24px; letter-spacing: -0.02em; line-height: 1.2; }
+  .row p { margin: 0; color: var(--muted); }
+  .eyebrow { display: block; margin-bottom: 8px; color: var(--violet); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+
+  .shots { display: grid; gap: 14px; }
+  .shots .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  figure { margin: 0; }
+  figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; text-align: center; }
+
+  .closing { text-align: center; }
+  .closing .cta { margin-top: 24px; }
+
   /* Sections */
   section { padding: 72px 0 8px; }
   h2 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -0.02em; margin: 0 0 10px; text-align: center; }
@@ -122,7 +147,12 @@
   footer { margin-top: 80px; padding: 28px 0 40px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13.5px; }
   footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
-  @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .row { grid-template-columns: 1fr; gap: 20px; }
+    .row:nth-child(even) .frame { order: 0; }
+    .rows { gap: 48px; }
+  }
   @media (max-width: 560px) {
     .wrap { padding: 0 16px; }
     nav { gap: 14px; }
@@ -131,6 +161,8 @@
     .steps li { padding-left: 58px; }
     .steps li::before { left: 16px; }
     #dither { height: 90px; }
+    .shots .pair { grid-template-columns: 1fr; }
+    .hero-video { margin-top: 32px; border-radius: 12px; }
   }
 </style>
 </head>
@@ -140,6 +172,7 @@
   <header>
     <a class="brand" href="./"><img src="favicon.png" alt="">Glide</a>
     <nav>
+      <a class="hide-sm" href="#demo">Demo</a>
       <a href="#features">Features</a>
       <a href="#install">Install</a>
       <a class="hide-sm" href="#faq">FAQ</a>
@@ -161,11 +194,64 @@
         <span class="meta" id="download-meta">Free · macOS 14 Sonoma or later · Apple silicon</span>
       </div>
 
-      <div class="bar-wrap" aria-hidden="true"><canvas id="dither"></canvas></div>
+      <div class="frame hero-video">
+        <video src="media/hero.mp4" poster="media/hero.jpg" width="1600" height="900" autoplay muted loop playsinline preload="auto" aria-label="A recording made with Glide: it zooms in on each click and follows the cursor"></video>
+      </div>
     </div>
 
+    <section id="demo">
+      <h2>Made entirely in Glide.</h2>
+      <p class="sub">Every clip on this page was recorded and edited in Glide. No other video editor involved.</p>
+      <div class="rows">
+        <div class="row">
+          <div class="frame"><video data-src="media/zoom.mp4" poster="media/zoom.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="Glide zooming in on clicks on a web page"></video></div>
+          <div>
+            <span class="eyebrow">Automatic zoom</span>
+            <h3>It zooms where you click.</h3>
+            <p>Every click becomes a smooth zoom in, then eases back out when you move on. Don’t like one? Drag it, resize it or delete it on the timeline.</p>
+          </div>
+        </div>
+        <div class="row">
+          <div class="frame"><video data-src="media/follow.mp4" poster="media/follow.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A zoomed-in recording panning across text with motion blur"></video></div>
+          <div>
+            <span class="eyebrow">Follow and motion blur</span>
+            <h3>The camera follows you around.</h3>
+            <p>While zoomed in, the view pans with your cursor, and fast moves get real motion blur, like a camera, instead of jumping.</p>
+          </div>
+        </div>
+        <div class="row">
+          <div class="frame"><video data-src="media/cursor.mp4" poster="media/cursor.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A smooth, enlarged cursor gliding across a page"></video></div>
+          <div>
+            <span class="eyebrow">Smooth cursor</span>
+            <h3>Shaky mouse? Not anymore.</h3>
+            <p>The cursor is redrawn on a gentle spring, so every movement glides. Make it bigger so people can actually find it.</p>
+          </div>
+        </div>
+        <div class="row">
+          <div class="frame"><video data-src="media/keys.mp4" poster="media/keys.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="Keyboard shortcuts appearing as keycaps, with a webcam bubble in the corner"></video></div>
+          <div>
+            <span class="eyebrow">Keystrokes and camera</span>
+            <h3>Show what you press, and who you are.</h3>
+            <p>Shortcuts appear as keycaps at the bottom, and your webcam sits in a bubble that shrinks out of the way when Glide zooms in.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="editor">
+      <h2>An editor that stays out of your way.</h2>
+      <p class="sub">Pick a background, adjust the cursor, nudge a zoom, then export. Everything stays editable, so you can come back and change it later.</p>
+      <div class="shots">
+        <figure class="frame"><img src="media/editor.jpg" width="2000" height="1300" loading="lazy" alt="Glide’s editor: the preview on a mesh background, the timeline with zooms, and the Background settings"></figure>
+        <div class="pair">
+          <figure><div class="frame"><img src="media/export-sheet.jpg" width="1000" height="762" loading="lazy" alt="The export sheet with resolution, frame rate and format options"></div><figcaption>Export up to 4K at 60 fps, or copy it to the clipboard.</figcaption></figure>
+          <figure><div class="frame"><img src="media/exporting.jpg" width="1000" height="762" loading="lazy" alt="The export progress bar, a glowing dithered fill at 59 percent"></div><figcaption>Even waiting for the export looks good.</figcaption></figure>
+        </div>
+      </div>
+    </section>
+
     <section id="features">
-      <h2>Record once. It's already polished.</h2>
+      <h2>Everything it does.</h2>
       <p class="sub">Glide records your screen, your clicks and your cursor separately, then puts them back together beautifully. Change anything afterwards.</p>
       <div class="grid">
         <div class="card">
@@ -258,6 +344,18 @@
         </details>
       </div>
     </section>
+
+    <section class="closing">
+      <h2>Record your first one.</h2>
+      <p class="sub">Free, no account, and it updates itself.</p>
+      <div class="cta">
+        <a class="download" href="https://github.com/5paceb0i/glide-app/releases/latest/download/Glide.dmg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+          <span>Download for Mac</span>
+        </a>
+      </div>
+      <div class="bar-wrap" aria-hidden="true"><canvas id="dither"></canvas></div>
+    </section>
   </main>
 </div>
 
@@ -277,13 +375,37 @@
     if (!res.ok) return;
     const release = await res.json();
     const dmg = (release.assets || []).find(a => a.name.toLowerCase().endsWith(".dmg"));
-    if (dmg) document.getElementById("download").href = dmg.browser_download_url;
+    if (dmg) document.querySelectorAll(".download").forEach(a => a.href = dmg.browser_download_url);
     const version = (release.tag_name || "").replace(/^v/, "");
     if (version) {
       const meta = document.getElementById("download-meta");
       meta.textContent = `Version ${version} · ` + meta.textContent;
     }
   } catch (_) { /* keep the fallback link */ }
+})();
+
+// Clips play only while on screen, and load only when first scrolled near. With reduced motion
+// on, nothing autoplays: the videos show their poster frame with play controls instead.
+(() => {
+  const videos = document.querySelectorAll("video");
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    videos.forEach(v => {
+      v.removeAttribute("autoplay"); v.pause(); v.controls = true;
+      if (v.dataset.src) v.src = v.dataset.src;
+    });
+    return;
+  }
+  const io = new IntersectionObserver(entries => {
+    for (const { target: v, isIntersecting } of entries) {
+      if (isIntersecting) {
+        if (v.dataset.src && !v.getAttribute("src")) v.src = v.dataset.src;
+        v.play().catch(() => {});
+      } else {
+        v.pause();
+      }
+    }
+  }, { rootMargin: "200px 0px", threshold: 0.15 });
+  videos.forEach(v => io.observe(v));
 })();
 
 // The dithered progress bar from Glide's export screen: a pixel fill that gets denser toward a
