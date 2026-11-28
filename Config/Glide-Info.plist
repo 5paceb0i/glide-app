@@ -5,7 +5,7 @@
 <dict>
 	<!-- Sparkle: where updates are announced, and the public half of the key that signs them. -->
 	<key>SUFeedURL</key>
-	<string>https://github.com/vishweshnavtake/glide-app/releases/latest/download/appcast.xml</string>
+	<string>https://github.com/5paceb0i/glide-app/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>EWA1Yq0iH/fo/jtRHjmH+dTSTxiXRJSF/2YhYhBOllA=</string>
 	<key>SUEnableAutomaticChecks</key>

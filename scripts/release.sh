@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 VERSION="${1:-}"
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "Usage: scripts/release.sh <version>  (e.g. 0.2 or 1.0.1)"; exit 2; }
 
-REPO="vishweshnavtake/glide-app"
+REPO="5paceb0i/glide-app"
 TOOLS=build/SourcePackages/artifacts/sparkle/Sparkle/bin
 
 # Version: what people see (CFBundleShortVersionString) and a build number that only goes up,

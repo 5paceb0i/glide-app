@@ -53,7 +53,7 @@ Edits live in `edits.json` inside the project; `glide-render` honours them (and 
 
 ## Releasing
 
-Glide ships as a DMG on [GitHub Releases](https://github.com/vishweshnavtake/glide-app/releases) and updates
+Glide ships as a DMG on [GitHub Releases](https://github.com/5paceb0i/glide-app/releases) and updates
 itself with [Sparkle](https://sparkle-project.org). It isn't signed with an Apple Developer ID, so on first launch
 macOS blocks it: open **System Settings › Privacy & Security** and click **Open Anyway** (once per install;
 updates don't ask again).
