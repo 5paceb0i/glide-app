@@ -41,18 +41,8 @@ rm -rf dist/stage && mkdir -p dist/stage
 ditto "$APP_SRC" dist/stage/Glide.app
 APP=dist/stage/Glide.app
 
-# Replace the development signature, inside out (Sparkle's helpers first, then the frameworks,
-# then the app). No --deep: Sparkle's Downloader service keeps its own entitlements.
-sign() { codesign --force --sign "$IDENTITY" --timestamp=none "$@"; }
-SPARKLE="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
-sign "$SPARKLE/XPCServices/Installer.xpc"
-sign --preserve-metadata=entitlements "$SPARKLE/XPCServices/Downloader.xpc"
-sign "$SPARKLE/Autoupdate"
-sign "$SPARKLE/Updater.app"
-sign "$APP/Contents/Frameworks/Sparkle.framework"
-sign "$APP/Contents/Frameworks/GlideCore.framework"
-sign "$APP"   # the app itself: no entitlements (drops the development build's debugger one)
-codesign --verify --deep --strict "$APP"
+# Replace the development signature.
+scripts/sign-app.sh "$APP" "$IDENTITY"
 xattr -cr "$APP"
 
 ln -s /Applications dist/stage/Applications
