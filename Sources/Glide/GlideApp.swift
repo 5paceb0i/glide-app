@@ -15,6 +15,7 @@ struct GlideApp: App {
         .defaultSize(width: 1100, height: 720)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
+            CheckForUpdatesCommand(updater: Updater.shared)
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") { model.undo() }
                     .keyboardShortcut("z", modifiers: [.command])

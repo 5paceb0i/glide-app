@@ -51,6 +51,33 @@ stop with ⌘⇧2 (or the menu bar item). Projects are saved to `~/Movies/Glide/
 Edits live in `edits.json` inside the project; `glide-render` honours them (and `--trim a,b`).
 **Open Project…** (⌘O) opens any `.glide` folder, including the fixture.
 
+## Releasing
+
+Glide ships as a DMG on [GitHub Releases](https://github.com/vishweshnavtake/glide-app/releases) and updates
+itself with [Sparkle](https://sparkle-project.org). It isn't signed with an Apple Developer ID, so on first launch
+macOS blocks it: open **System Settings › Privacy & Security** and click **Open Anyway** (once per install;
+updates don't ask again).
+
+One-time setup, on the Mac you release from:
+
+- `scripts/make-signing-cert.sh` creates the **Glide Self-Signed** certificate every release is signed with, so
+  updates keep the same identity and macOS permissions stay granted. Back it up (Keychain Access › My Certificates
+  › Export); a new one means users grant permissions again.
+- The Sparkle update key is already in your login keychain (public half in `Config/Glide-Info.plist`). Back it up
+  with `build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys -x sparkle-key.txt` and keep that file
+  private: without it you can't ship updates to existing installs.
+
+Each release:
+
+```sh
+scripts/release.sh 0.2      # bumps the version, builds dist/release/Glide-0.2.dmg and appcast.xml
+```
+
+then commit and tag `v0.2`, and publish a GitHub release for that tag with both files attached. Installed copies
+pick it up within a day, or straight away with **Glide › Check for Updates…**.
+
+For a local test of the install experience without releasing: `scripts/package.sh --quarantine`.
+
 ## Layout
 
 - `Sources/GlideCore/Model`: manifest, event log, `RenderSettings`, project I/O

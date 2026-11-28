@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Keys Xcode's generated Info.plist can't express; merged into it at build time. -->
+<plist version="1.0">
+<dict>
+	<!-- Sparkle: where updates are announced, and the public half of the key that signs them. -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/vishweshnavtake/glide-app/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>EWA1Yq0iH/fo/jtRHjmH+dTSTxiXRJSF/2YhYhBOllA=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+</dict>
+</plist>
