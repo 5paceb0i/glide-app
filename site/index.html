@@ -180,7 +180,7 @@
   .eyebrow { display: block; margin-bottom: 8px; color: var(--violet); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 
 
-  /* Final call to action: a dark card with a light that runs around its border, a dot grid and
+  /* Final call to action: a dark card with a pixel grid and
      two slow violet glows behind, a spotlight that follows the pointer, and feature chips
      floating at the corners. */
   @property --spin { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
@@ -190,13 +190,6 @@
     background: linear-gradient(180deg, #15131f, #0e0d15);
     box-shadow: 0 40px 100px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
   }
-  .outro-card::before {          /* the travelling border light */
-    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; z-index: 2; pointer-events: none;
-    background: conic-gradient(from var(--spin), transparent 0 62%, rgba(167, 114, 255, 0.9) 75%, #fff 80%, rgba(167, 114, 255, 0.9) 85%, transparent 95%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-            mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  }
-  .motion .outro-card::before { animation: spin 7s linear infinite; }
   @keyframes spin { to { --spin: 360deg; } }
   .outro-card::after {           /* pointer spotlight */
     content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.3s ease;
