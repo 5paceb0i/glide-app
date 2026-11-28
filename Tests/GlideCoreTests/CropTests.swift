@@ -35,7 +35,8 @@ final class CropTests: XCTestCase {
         let crop = PixelRect(minX: 400, minY: 200, maxX: 1600, maxY: 1000)
         let ev = EventLog(mouse: mouse(1550, 950, to: 10), clicks: [ClickEvent(t: 4, x: 1550, y: 950)])
         let p = makeProject(events: ev, duration: 10, edits: ProjectEdits(crop: crop))
-        let plan = p.plan(settings: RenderSettings())
+        var fixedFrame = RenderSettings(); fixedFrame.zoomCanvas = false
+        let plan = p.plan(settings: fixedFrame)
         XCTAssertEqual(plan.cropWidth, 1200); XCTAssertEqual(plan.cropHeight, 800)
         var zoomed = false
         for t in stride(from: 0.0, through: 10, by: 0.05) {
@@ -51,6 +52,32 @@ final class CropTests: XCTestCase {
         // The cursor is reported in video pixels.
         let cur = plan.cursor(at: 8)
         XCTAssertEqual(cur.x, 1550, accuracy: 1); XCTAssertEqual(cur.y, 950, accuracy: 1)
+    }
+
+    func testCanvasZoomMovesWithinTheWholeCanvas() {
+        // With zoomCanvas the camera area is the crop plus the canvas padding around it, so a zoom
+        // near the crop's corner can show less padding there; it still never leaves the canvas.
+        let crop = PixelRect(minX: 400, minY: 200, maxX: 1600, maxY: 1000)
+        let ev = EventLog(mouse: mouse(1590, 210, to: 10), clicks: [ClickEvent(t: 4, x: 1590, y: 210)])
+        let p = makeProject(events: ev, duration: 10, edits: ProjectEdits(crop: crop))
+        let s = RenderSettings()
+        let area = p.cameraRect(settings: s)
+        XCTAssertLessThan(area.minX, crop.minX); XCTAssertGreaterThan(area.maxX, crop.maxX)
+        XCTAssertLessThan(area.minY, crop.minY); XCTAssertGreaterThan(area.maxY, crop.maxY)
+        XCTAssertEqual(area.width / area.height, Double(s.outputWidth) / Double(s.outputHeight), accuracy: 1e-9)
+        let plan = p.plan(settings: s)
+        var nearCorner = false
+        for t in stride(from: 0.0, through: 10, by: 0.05) {
+            let c = plan.camera(at: t)
+            let hw = area.width / c.scale / 2, hh = area.height / c.scale / 2
+            XCTAssertGreaterThanOrEqual(c.centerX - hw, area.minX - 0.5, "t=\(t)")
+            XCTAssertLessThanOrEqual(c.centerX + hw, area.maxX + 0.5, "t=\(t)")
+            XCTAssertGreaterThanOrEqual(c.centerY - hh, area.minY - 0.5, "t=\(t)")
+            XCTAssertLessThanOrEqual(c.centerY + hh, area.maxY + 0.5, "t=\(t)")
+            // Further into the corner than a camera kept inside the crop could go.
+            if c.scale > 1.5 && c.centerX + crop.width / c.scale / 2 > crop.maxX + 1 { nearCorner = true }
+        }
+        XCTAssertTrue(nearCorner)
     }
 
     func testActivityOutsideCropMakesNoZoom() {

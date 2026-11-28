@@ -50,7 +50,7 @@ final class SpeedTests: XCTestCase {
         let fast = makeProject(events: ev, duration: 12, edits: ProjectEdits(speed: 2)).plan(settings: s)
         let ref = makeProject(events: ev.timeScaled(by: 0.5), duration: 6).plan(settings: s)
         for t in stride(from: 0.0, through: 12, by: 0.37) {
-            let a = fast.camera(at: t), b = ref.camera.sample(at: t / 2)
+            let a = fast.camera(at: t), b = ref.camera(at: t / 2)
             XCTAssertEqual(a.scale, b.scale, accuracy: 1e-9)
             XCTAssertEqual(a.centerX, b.centerX, accuracy: 1e-6)
         }

@@ -26,14 +26,33 @@ final class EditsTests: XCTestCase {
         XCTAssertEqual(auto.camera, manual.camera)
     }
 
+    func testZoomCanvasPerZoom() {
+        // Global setting off; the second zoom overrides it. The camera blends between the modes and
+        // only the whole-canvas zoom may reach past the recording.
+        var fixedFrame = RenderSettings(); fixedFrame.zoomCanvas = false
+        let a = ZoomSegment.manual(start: 1, end: 3, scale: 2, centerX: W - 10, centerY: 10, follow: false, settings: fixedFrame)
+        var b = ZoomSegment.manual(start: 6, end: 8, scale: 2, centerX: W - 10, centerY: 10, follow: false, settings: fixedFrame)
+        b.zoomCanvas = true
+        let p = makeProject(events: EventLog(mouse: []), duration: 10, edits: ProjectEdits(zooms: [a, b]))
+        let plan = p.plan(settings: fixedFrame)
+        let ca = plan.camera(at: 2.5), cb = plan.camera(at: 7.5)
+        XCTAssertEqual(ca.canvas, 0, accuracy: 0.01); XCTAssertEqual(cb.canvas, 1, accuracy: 0.01)
+        XCTAssertEqual(ca.centerX + W / 4, W, accuracy: 1) // fixed frame: viewport ends at the recording edge
+        let area = p.cameraRect(settings: fixedFrame, canvas: true)
+        XCTAssertEqual(cb.centerX + area.width / 4, area.maxX, accuracy: 1) // whole canvas: ends at the canvas edge
+        XCTAssertGreaterThan(cb.centerX, ca.centerX)
+        XCTAssertEqual(plan.camera(at: 0.5).canvas, 0, accuracy: 1e-9)
+    }
+
     func testManualZoomFixedCenter() {
         // Cursor wanders far right; a non-following zoom must stay put.
         var m: [MouseEvent] = []
         for i in 0...600 { let t = Double(i) / 60; m.append(MouseEvent(t: t, x: 500 + t * 200, y: 900)) }
         let seg = ZoomSegment.manual(start: 1, end: 7, scale: 2, centerX: 1000, centerY: 900, follow: false, settings: RenderSettings())
         let p = makeProject(events: EventLog(mouse: m), duration: 10, edits: ProjectEdits(zooms: [seg]))
-        let plan = p.plan(settings: RenderSettings())
-        let mid = plan.camera.sample(at: 5)
+        var fixedFrame = RenderSettings(); fixedFrame.zoomCanvas = false
+        let plan = p.plan(settings: fixedFrame)
+        let mid = plan.camera(at: 5)
         XCTAssertEqual(mid.scale, 2, accuracy: 0.01)
         XCTAssertEqual(mid.centerX, 1000, accuracy: 1)
         XCTAssertEqual(plan.camera.sample(at: 0.5).scale, 1, accuracy: 1e-9)
@@ -43,7 +62,7 @@ final class EditsTests: XCTestCase {
         var follow = seg; follow.follow = true
         let p2 = makeProject(events: EventLog(mouse: m), duration: 10, edits: ProjectEdits(zooms: [follow]))
         // The target keeps the smoothed cursor inside the safe area (0.7 × half the viewport width).
-        let plan2 = p2.plan(settings: RenderSettings())
+        let plan2 = p2.plan(settings: fixedFrame)
         let cx = plan2.cursor.sample(at: 6.5).x
         XCTAssertGreaterThan(cx, 1700)
         XCTAssertEqual(plan2.target.sample(at: 6.5).centerX, cx - 0.7 * W / 4, accuracy: 1)

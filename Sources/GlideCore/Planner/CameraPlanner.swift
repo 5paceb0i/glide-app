@@ -39,6 +39,11 @@ public struct ZoomSegment: Codable, Equatable, Identifiable {
     public var centerX: Double
     public var centerY: Double
     public var scale: Double
+    /// Zoom the whole canvas (true) or inside a fixed frame (false); nil = the `zoomCanvas` setting.
+    public var zoomCanvas: Bool? = nil
+
+    /// Whether this zoom magnifies the whole canvas.
+    public func zoomsCanvas(_ settings: RenderSettings) -> Bool { zoomCanvas ?? settings.zoomCanvas }
 
     public init(id: String = UUID().uuidString, follow: Bool = true, firstEvent: Double, lastEvent: Double,
                 start: Double, end: Double, bounds: PixelRect, centerX: Double, centerY: Double, scale: Double) {
@@ -61,6 +66,7 @@ public struct ZoomSegment: Codable, Equatable, Identifiable {
         var s = ZoomSegment.manual(id: id, start: start, end: end, scale: scale, centerX: centerX, centerY: centerY,
                                    follow: follow, settings: settings)
         s.bounds = bounds
+        s.zoomCanvas = zoomCanvas
         return s
     }
 
@@ -92,7 +98,8 @@ public struct CameraPlan {
     /// The (pre-spring) target the camera chases; useful for debugging.
     public var target: CameraTrack
     public var speed: Double = 1
-    /// The tracks are planned inside the crop; this is the crop's top-left in video pixels.
+    /// The tracks are planned inside the camera area (the crop, or the whole canvas with
+    /// `zoomCanvas`); this is the area's top-left in video pixels.
     public var originX = 0.0
     public var originY = 0.0
     /// Size of the crop the camera moves within (nil = the whole video).
@@ -210,10 +217,30 @@ public enum CameraPlanner {
 
     // MARK: Plan
 
+    /// Clamps a viewport center so a viewport of `rect` / scale stays inside `rect`.
+    public static func clampCenter(x: Double, y: Double, scale: Double, in r: PixelRect) -> (x: Double, y: Double) {
+        let s = max(scale, 1.0)
+        let hw = r.width / (2 * s), hh = r.height / (2 * s)
+        return (min(max(x, r.minX + hw), r.maxX - hw), min(max(y, r.minY + hh), r.maxY - hh))
+    }
+
     /// `manualSegments`, when non-nil, replaces automatic segmentation (user-edited zooms).
+    /// The screen (0…W, 0…H) is the area a whole-canvas zoom moves in; `fixedRect` (default: the
+    /// whole screen) is the area of a fixed-frame zoom. Zooms use `canvasDefault` unless they say.
     public static func plan(events: EventLog, screenWidth W: Double, screenHeight H: Double,
                             duration: Double, settings: RenderSettings,
-                            manualSegments: [ZoomSegment]? = nil) -> CameraPlan {
+                            manualSegments: [ZoomSegment]? = nil,
+                            fixedRect: PixelRect? = nil, canvasDefault: Bool = true) -> CameraPlan {
+        let full = PixelRect(minX: 0, minY: 0, maxX: W, maxY: H)
+        let fixed = fixedRect ?? full
+        /// The area the camera moves in at canvas amount `m`.
+        func region(_ m: Double) -> PixelRect {
+            let m = min(max(m, 0), 1)
+            return PixelRect(minX: fixed.minX + (full.minX - fixed.minX) * m, minY: fixed.minY + (full.minY - fixed.minY) * m,
+                             maxX: fixed.maxX + (full.maxX - fixed.maxX) * m, maxY: fixed.maxY + (full.maxY - fixed.maxY) * m)
+        }
+        func mode(_ s: ZoomSegment) -> Double { (s.zoomCanvas ?? canvasDefault) ? 1 : 0 }
+
         let events = events.onScreen(width: W, height: H)
         let cursor = CursorSmoother.smooth(events: events, duration: duration, settings: settings)
         let n = TrackIndex.gridCount(duration: duration, rate: rate)
@@ -224,7 +251,7 @@ public enum CameraPlanner {
             segs = manual.filter { $0.end > $0.start }.sorted { $0.start < $1.start }.map { s in
                 var s = s
                 s.scale = min(max(s.scale, 1.0), 8.0)
-                let c = clampCenter(x: s.centerX, y: s.centerY, scale: s.scale, W: W, H: H)
+                let c = clampCenter(x: s.centerX, y: s.centerY, scale: s.scale, in: region(mode(s)))
                 s.centerX = c.x; s.centerY = c.y
                 return s
             }
@@ -245,13 +272,17 @@ public enum CameraPlanner {
             }
         }
 
-        // Target track, with deadzone follow inside a segment.
-        var tx = [Double](repeating: W / 2, count: n)
-        var ty = [Double](repeating: H / 2, count: n)
+        // Target track, with deadzone follow inside a segment. The canvas amount holds the last
+        // zoom's mode between zooms, so a zoom-out keeps its look (at 1× both modes are identical).
+        let home = region(segs.first.map(mode) ?? (canvasDefault ? 1 : 0))
+        var tx = [Double](repeating: home.midX, count: n)
+        var ty = [Double](repeating: home.midY, count: n)
         var ts = [Double](repeating: 1, count: n)
+        var tm = [Double](repeating: segs.first.map(mode) ?? (canvasDefault ? 1 : 0), count: n)
         var k = 0
         var active = -1
         var follow = (x: 0.0, y: 0.0)
+        var lastMode = tm.first ?? 0
         for i in 0..<n {
             let t = Double(i) * dt
             // The latest segment that has started wins (segments are time-ordered and later ones
@@ -262,43 +293,53 @@ public enum CameraPlanner {
                 active = idx
                 if idx >= 0 { follow = (segs[idx].centerX, segs[idx].centerY) }
             }
-            guard idx >= 0 else { continue }
+            guard idx >= 0 else {
+                let r = region(lastMode)
+                tx[i] = r.midX; ty[i] = r.midY; tm[i] = lastMode
+                continue
+            }
             let seg = segs[idx]
             let s = seg.scale
+            lastMode = mode(seg)
+            let r = region(lastMode)
             if seg.follow && t >= seg.firstEvent && !cursor.isEmpty {
                 let c = cursor.sample(at: t)
-                let safeW = W / s * settings.safeArea / 2
-                let safeH = H / s * settings.safeArea / 2
+                let safeW = r.width / s * settings.safeArea / 2
+                let safeH = r.height / s * settings.safeArea / 2
                 if c.x > follow.x + safeW { follow.x = c.x - safeW }
                 if c.x < follow.x - safeW { follow.x = c.x + safeW }
                 if c.y > follow.y + safeH { follow.y = c.y - safeH }
                 if c.y < follow.y - safeH { follow.y = c.y + safeH }
-                follow = clampCenter(x: follow.x, y: follow.y, scale: s, W: W, H: H)
+                follow = clampCenter(x: follow.x, y: follow.y, scale: s, in: r)
             }
-            tx[i] = follow.x; ty[i] = follow.y; ts[i] = s
+            tx[i] = follow.x; ty[i] = follow.y; ts[i] = s; tm[i] = lastMode
         }
 
-        // Spring simulation in (cx, cy, log s).
+        // Spring simulation in (cx, cy, log s, canvas amount).
         var sx = CriticalSpring(x: tx[0]), sy = CriticalSpring(x: ty[0]), sl = CriticalSpring(x: log(ts[0]))
+        var sm = CriticalSpring(x: tm[0])
         var cx = [Double](repeating: 0, count: n)
         var cy = [Double](repeating: 0, count: n)
         var cs = [Double](repeating: 1, count: n)
+        var cm = [Double](repeating: 0, count: n)
         for i in 0..<n {
             if i > 0 {
                 sx.step(target: tx[i], omega: settings.panOmega, dt: dt)
                 sy.step(target: ty[i], omega: settings.panOmega, dt: dt)
                 sl.step(target: log(ts[i]), omega: settings.zoomOmega, dt: dt)
+                sm.step(target: tm[i], omega: settings.zoomOmega, dt: dt)
             }
             if sl.x < 0 { sl.x = 0; sl.v = max(sl.v, 0) }
+            let m = min(max(sm.x, 0), 1)
             let s = exp(sl.x)
-            let c = clampCenter(x: sx.x, y: sy.x, scale: s, W: W, H: H)
+            let c = clampCenter(x: sx.x, y: sy.x, scale: s, in: region(m))
             if c.x != sx.x { sx.x = c.x; sx.v = 0 }
             if c.y != sy.x { sy.x = c.y; sy.v = 0 }
-            cx[i] = c.x; cy[i] = c.y; cs[i] = s
+            cx[i] = c.x; cy[i] = c.y; cs[i] = s; cm[i] = m
         }
         return CameraPlan(segments: segs,
-                          camera: CameraTrack(rate: rate, cx: cx, cy: cy, scale: cs),
+                          camera: CameraTrack(rate: rate, cx: cx, cy: cy, scale: cs, canvas: cm),
                           cursor: cursor,
-                          target: CameraTrack(rate: rate, cx: tx, cy: ty, scale: ts))
+                          target: CameraTrack(rate: rate, cx: tx, cy: ty, scale: ts, canvas: tm))
     }
 }

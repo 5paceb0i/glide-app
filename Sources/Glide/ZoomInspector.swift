@@ -17,6 +17,10 @@ struct SelectedZoomInspector: View {
             Toggle("Follow cursor", isOn: Binding(get: { seg.follow }, set: { v in
                 model.updateZoom(id: seg.id, interactive: false) { $0.follow = v }
             }))
+            Toggle("Zoom whole canvas", isOn: Binding(get: { seg.zoomsCanvas(model.settings) }, set: { v in
+                model.setZoomCanvas(id: seg.id, v)
+            }))
+            .help("Magnify the background and frame too, so zooming near an edge shrinks the padding there")
             if model.displayedZooms.count > 1 {
                 let done = model.allZoomsMatch(seg.id)
                 Button {
@@ -28,7 +32,7 @@ struct SelectedZoomInspector: View {
                 }
                 .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
                 .disabled(done)
-                .help("Use this zoom level and follow setting for every zoom. Positions stay as they are.")
+                .help("Use this zoom's level, follow and canvas settings for every zoom. Positions stay as they are.")
             }
         }
         if let project = model.project {
@@ -89,9 +93,11 @@ struct ZoomPositionPicker: View {
     @State private var hovering = false
 
     var body: some View {
-        // Shows the cropped area; zoom centres are stored in video pixels.
+        // Shows the area the camera moves in (the crop, or the whole canvas with "Zoom whole
+        // canvas", the recording outlined in it); zoom centres are stored in video pixels.
         let crop = project.cropRect
-        let W = crop.width, H = crop.height, ox = crop.minX, oy = crop.minY
+        let area = project.cameraRect(settings: model.settings, canvas: segment.zoomsCanvas(model.settings))
+        let W = area.width, H = area.height, ox = area.minX, oy = area.minY
         GeometryReader { geo in
             let k = Double(geo.size.width) / W
             let vw = W / segment.scale * k, vh = H / segment.scale * k
@@ -99,6 +105,13 @@ struct ZoomPositionPicker: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 6).fill(Theme.canvas)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(hovering ? Theme.accent.opacity(0.5) : Theme.border))
+                if area != crop {
+                    RoundedRectangle(cornerRadius: 3)
+                        .strokeBorder(Theme.border)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Theme.hover))
+                        .frame(width: crop.width * k, height: crop.height * k)
+                        .offset(x: (crop.minX - ox) * k, y: (crop.minY - oy) * k)
+                }
                 Canvas { ctx, _ in
                     for click in project.events.clicks where click.phase == "down" {
                         let inside = click.t >= segment.start && click.t <= segment.end

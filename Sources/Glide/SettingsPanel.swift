@@ -144,7 +144,7 @@ struct SettingsPanel: View {
             s.showCursor = d.showCursor; s.cursorSmoothing = d.cursorSmoothing; s.cursorOmega = d.cursorOmega
             s.cursorScale = d.cursorScale; s.clickRipple = d.clickRipple
         case .zoom:
-            s.autoZoom = d.autoZoom; s.maxZoom = d.maxZoom; s.zoomOmega = d.zoomOmega; s.panOmega = d.panOmega
+            s.autoZoom = d.autoZoom; s.zoomCanvas = d.zoomCanvas; s.maxZoom = d.maxZoom; s.zoomOmega = d.zoomOmega; s.panOmega = d.panOmega
             s.motionBlur = d.motionBlur; s.blurSamples = d.blurSamples; s.shutterAngle = d.shutterAngle
         case .keys:
             s.showKeystrokes = d.showKeystrokes; s.keystrokeShortcutsOnly = d.keystrokeShortcutsOnly
@@ -413,6 +413,8 @@ private struct ZoomTab: View {
         Card("Auto zoom") {
             Toggle("Auto zoom", isOn: $model.settings.autoZoom)
                 .help("Zoom in automatically on clicks and typing, for every recording")
+            Toggle("Zoom whole canvas", isOn: $model.settings.zoomCanvas)
+                .help("Zooms magnify the background and frame too, so zooming near an edge shrinks the padding there")
             SettingSlider(title: "Max zoom", value: $model.settings.maxZoom, range: 1.0...3.5, format: "%.2f×")
             SettingSlider(title: "Zoom spring ω", value: $model.settings.zoomOmega, range: 2...20, format: "%.1f")
             SettingSlider(title: "Pan spring ω", value: $model.settings.panOmega, range: 2...20, format: "%.1f")

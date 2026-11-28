@@ -40,6 +40,7 @@ private struct Uniforms {
     var bgBlobColor: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero)
     var bgXform = SIMD4<Float>.zero
     var src = SIMD4<Float>.zero
+    var zoom = SIMD4<Float>.zero
     var cursorInfo = SIMD4<Float>.zero
     var ripple: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero)
     var rippleInfo = SIMD4<Float>.zero
@@ -54,6 +55,7 @@ private struct SubSample {
     var view = SIMD4<Float>.zero
     var cursor = SIMD4<Float>.zero
     var extra = SIMD4<Float>.zero
+    var rect = SIMD4<Float>.zero
 }
 
 public struct FrameStats {
@@ -202,30 +204,55 @@ public final class Renderer {
     private struct View {
         var originX, originY, k: Double // k = source px per output px
         var cursorOutX, cursorOutY: Double
+        /// The recording's rect on the output (px) and the canvas zoom (1 unless `zoomCanvas`).
+        var rectX, rectY, rectW, rectH: Double
+        var zoom: Double
+        /// Canvas point (unzoomed canvas px) at the output's centre.
+        var canvasCX, canvasCY: Double
     }
 
     private func view(at t: Double, _ layout: CanvasLayout) -> View {
         let cam = plan.camera(at: t)
+        // Fixed frame: the recording stays in the layout rect, the camera moves inside it.
         let vw = viewW / cam.scale, vh = viewH / cam.scale
-        let ox = cam.centerX - vw / 2, oy = cam.centerY - vh / 2
-        let k = vw / layout.contentWidth
-        var cxo = 0.0, cyo = 0.0
+        var v = View(originX: cam.centerX - vw / 2, originY: cam.centerY - vh / 2, k: vw / layout.contentWidth,
+                     cursorOutX: 0, cursorOutY: 0,
+                     rectX: layout.contentX, rectY: layout.contentY, rectW: layout.contentWidth, rectH: layout.contentHeight,
+                     zoom: 1, canvasCX: layout.canvasWidth / 2, canvasCY: layout.canvasHeight / 2)
+        let m = min(max(cam.canvas, 0), 1)
+        if m > 0 {
+            // Whole canvas: magnified around the camera centre (mapped onto the unzoomed canvas),
+            // kept so the view never leaves the canvas. Blended with the fixed frame by `m`.
+            let crop = project.cropRect
+            let k0 = viewW / layout.contentWidth
+            let s = max(cam.scale, 1)
+            let W = layout.canvasWidth, H = layout.canvasHeight
+            let hw = W / (2 * s), hh = H / (2 * s)
+            let cx = min(max(layout.contentX + (cam.centerX - crop.minX) / k0, hw), W - hw)
+            let cy = min(max(layout.contentY + (cam.centerY - crop.minY) / k0, hh), H - hh)
+            func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * m }
+            v = View(originX: mix(v.originX, crop.minX), originY: mix(v.originY, crop.minY), k: mix(v.k, k0 / s),
+                     cursorOutX: 0, cursorOutY: 0,
+                     rectX: mix(v.rectX, (layout.contentX - cx) * s + W / 2), rectY: mix(v.rectY, (layout.contentY - cy) * s + H / 2),
+                     rectW: mix(v.rectW, layout.contentWidth * s), rectH: mix(v.rectH, layout.contentHeight * s),
+                     zoom: mix(1, s), canvasCX: mix(v.canvasCX, cx), canvasCY: mix(v.canvasCY, cy))
+        }
         if !plan.cursor.isEmpty {
             let c = plan.cursor(at: t)
-            cxo = layout.contentX + (c.x - ox) / k
-            cyo = layout.contentY + (c.y - oy) / k
+            v.cursorOutX = v.rectX + (c.x - v.originX) / v.k
+            v.cursorOutY = v.rectY + (c.y - v.originY) / v.k
         }
-        return View(originX: ox, originY: oy, k: k, cursorOutX: cxo, cursorOutY: cyo)
+        return v
     }
 
     /// Max on-screen displacement (output px) of content or cursor between two views.
     private func motion(_ a: View, _ b: View, _ layout: CanvasLayout) -> Double {
         var m = 0.0
-        let corners = [(a.originX, a.originY), (a.originX + layout.contentWidth * a.k, a.originY + layout.contentHeight * a.k)]
-        for (qx, qy) in corners {
-            let ax = (qx - a.originX) / a.k, ay = (qy - a.originY) / a.k
-            let bx = (qx - b.originX) / b.k, by = (qy - b.originY) / b.k
-            m = max(m, hypot(bx - ax, by - ay))
+        for (ox, oy) in [(a.rectX, a.rectY), (a.rectX + a.rectW, a.rectY + a.rectH)] {
+            // The source point under this output point in `a`, and where `b` shows it.
+            let qx = a.originX + (ox - a.rectX) * a.k, qy = a.originY + (oy - a.rectY) * a.k
+            let bx = b.rectX + (qx - b.originX) / b.k, by = b.rectY + (qy - b.originY) / b.k
+            m = max(m, hypot(bx - ox, by - oy))
         }
         if !plan.cursor.isEmpty && settings.showCursor {
             m = max(m, hypot(b.cursorOutX - a.cursorOutX, b.cursorOutY - a.cursorOutY))
@@ -355,6 +382,8 @@ public final class Renderer {
             let v = view(at: ti, layout)
             var s = SubSample()
             s.view = SIMD4(Float(v.originX), Float(v.originY), Float(v.k), Float(log2(v.k)))
+            s.rect = SIMD4(Float(v.rectX), Float(v.rectY), Float(v.rectW), Float(v.rectH))
+            s.extra.y = Float(v.zoom)
             if let ev = cursorEv, let tex = cursorTex {
                 let size = settings.cursorScale / v.k // output px per sprite source px
                 let w = ev.w * size, h = ev.h * size
@@ -365,7 +394,9 @@ public final class Renderer {
         }
 
         var u = Uniforms()
+        let mid = view(at: t, layout)
         u.canvas = SIMD4(Float(W), Float(H), Float(seed % 1024), 0)
+        u.zoom = SIMD4(Float(mid.zoom), Float(mid.canvasCX), Float(mid.canvasCY), 0)
         u.content = SIMD4(Float(layout.contentX), Float(layout.contentY), Float(layout.contentWidth), Float(layout.contentHeight))
         u.look = SIMD4(Float(settings.cornerRadius * ls), Float(settings.shadowRadius * ls), Float(settings.shadowOpacity),
                        Float(settings.shadowRadius * ls * 0.3))
@@ -407,13 +438,13 @@ public final class Renderer {
 
         // Click ripples (frame time only; not motion-blurred).
         if settings.clickRipple {
-            let center = view(at: t, layout)
+            let center = mid
             var ripples: [SIMD4<Float>] = []
             let life = 0.45 * speed // 0.45 s of output time
             for c in project.events.clicks where c.phase == "down" && t >= c.t && t - c.t < life {
                 let p = (t - c.t) / life
-                let ox = layout.contentX + (c.x - center.originX) / center.k
-                let oy = layout.contentY + (c.y - center.originY) / center.k
+                let ox = center.rectX + (c.x - center.originX) / center.k
+                let oy = center.rectY + (c.y - center.originY) / center.k
                 let radius = (8 + 34 * (1 - pow(1 - p, 3))) * project.manifest.scaleFactor / center.k
                 ripples.append(SIMD4(Float(ox), Float(oy), Float(radius), Float(0.6 * (1 - p) * (1 - p))))
                 if ripples.count == 4 { break }

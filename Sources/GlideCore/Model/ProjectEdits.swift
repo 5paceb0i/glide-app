@@ -99,43 +99,68 @@ extension GlideProject {
         return r
     }
 
+    /// The area the camera moves within, in video pixels: the crop, or for a whole-canvas zoom
+    /// (`canvas`, default the `zoomCanvas` setting) the whole output canvas (crop plus the padding
+    /// around it), so zooming in magnifies background and frame too and a zoom near an edge eats
+    /// into the padding.
+    public func cameraRect(settings: RenderSettings, canvas: Bool? = nil) -> PixelRect {
+        let crop = cropRect
+        guard canvas ?? settings.zoomCanvas else { return crop }
+        let l = CanvasLayout.compute(settings: settings, sourceWidth: crop.width, sourceHeight: crop.height)
+        let k = crop.width / l.contentWidth // video px per canvas px
+        return PixelRect(minX: crop.minX - l.contentX * k, minY: crop.minY - l.contentY * k,
+                         maxX: crop.minX + (l.canvasWidth - l.contentX) * k, maxY: crop.minY + (l.canvasHeight - l.contentY) * k)
+    }
+
+    /// Events inside the crop, in coordinates local to `area` (top-left = 0, 0).
+    private func plannerEvents(crop: PixelRect, area: PixelRect) -> EventLog {
+        events.translated(dx: -crop.minX, dy: -crop.minY).onScreen(width: crop.width, height: crop.height)
+            .translated(dx: crop.minX - area.minX, dy: crop.minY - area.minY)
+    }
+
     /// The zoom segments currently in effect (recording time): the user's, or the automatic ones.
     /// Automatic zooms are found on the sped-up timeline, so lead-in, hold and merge gaps are in
-    /// output seconds and the zooms adapt to the clip speed.
+    /// output seconds and the zooms adapt to the clip speed. They are fitted in the area of the
+    /// `zoomCanvas` setting.
     public func effectiveZooms(settings: RenderSettings) -> [ZoomSegment] {
         if let z = edits.zooms { return z }
         guard settings.autoZoom else { return [] }
         let speed = edits.playbackSpeed
-        // Planned inside the crop (crop-local coordinates), then moved back to video pixels.
-        let crop = cropRect
-        let W = crop.width, H = crop.height
-        let events = self.events.translated(dx: -crop.minX, dy: -crop.minY).onScreen(width: W, height: H).timeScaled(by: 1 / speed)
+        // Planned inside the camera area (area-local coordinates), then moved back to video pixels.
+        let crop = cropRect, area = cameraRect(settings: settings)
+        let W = area.width, H = area.height
+        let events = plannerEvents(crop: crop, area: area).timeScaled(by: 1 / speed)
         let segs = CameraPlanner.segments(points: CameraPlanner.activityPoints(events: events, screenWidth: W, screenHeight: H),
                                           screenWidth: W, screenHeight: H, settings: settings)
-        return EditOperations.normalized(segs.map { $0.timeScaled(by: speed).translated(dx: crop.minX, dy: crop.minY) },
+        return EditOperations.normalized(segs.map { $0.timeScaled(by: speed).translated(dx: area.minX, dy: area.minY) },
                                          settings: settings, duration: manifest.duration)
     }
 
     /// The camera plan. Its tracks run on timeline time (recording time / speed); see `CameraPlan`.
     public func plan(settings: RenderSettings) -> CameraPlan {
         let speed = edits.playbackSpeed
-        // The camera is planned inside the crop (crop-local coordinates); `origin` maps it back.
-        let crop = cropRect
-        let local = events.translated(dx: -crop.minX, dy: -crop.minY).timeScaled(by: 1 / speed)
-        var p = CameraPlanner.plan(events: local, screenWidth: crop.width, screenHeight: crop.height,
+        // Planned inside the whole canvas (canvas-local coordinates), with the crop as the area of
+        // fixed-frame zooms, so each zoom can use either mode; `origin` maps it back.
+        let crop = cropRect, area = cameraRect(settings: settings, canvas: true)
+        let local = plannerEvents(crop: crop, area: area).timeScaled(by: 1 / speed)
+        let fixed = PixelRect(minX: crop.minX - area.minX, minY: crop.minY - area.minY,
+                              maxX: crop.maxX - area.minX, maxY: crop.maxY - area.minY)
+        var p = CameraPlanner.plan(events: local, screenWidth: area.width, screenHeight: area.height,
                                    duration: manifest.duration / speed, settings: settings,
-                                   manualSegments: edits.zooms?.map { $0.timeScaled(by: 1 / speed).translated(dx: -crop.minX, dy: -crop.minY) })
+                                   manualSegments: effectiveZooms(settings: settings)
+                                       .map { $0.timeScaled(by: 1 / speed).translated(dx: -area.minX, dy: -area.minY) },
+                                   fixedRect: fixed, canvasDefault: settings.zoomCanvas)
         if edits.crop != nil {
             // The cursor keeps moving outside the crop (where it's hidden) instead of sticking to its edge.
             let W = Double(manifest.videoWidth), H = Double(manifest.videoHeight)
             p.cursor = CursorSmoother.smooth(events: events.onScreen(width: W, height: H)
-                                                .translated(dx: -crop.minX, dy: -crop.minY).timeScaled(by: 1 / speed),
+                                                .translated(dx: -area.minX, dy: -area.minY).timeScaled(by: 1 / speed),
                                              duration: manifest.duration / speed, settings: settings)
         }
-        p.segments = p.segments.map { $0.timeScaled(by: speed).translated(dx: crop.minX, dy: crop.minY) }
+        p.segments = p.segments.map { $0.timeScaled(by: speed).translated(dx: area.minX, dy: area.minY) }
         p.speed = speed
-        p.originX = crop.minX
-        p.originY = crop.minY
+        p.originX = area.minX
+        p.originY = area.minY
         if edits.crop != nil { p.cropWidth = crop.width; p.cropHeight = crop.height }
         return p
     }

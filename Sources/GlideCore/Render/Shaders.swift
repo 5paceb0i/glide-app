@@ -22,6 +22,7 @@ struct Uniforms {
     float4 bgBlobColor[4]; // sRGB rgb, strength
     float4 bgXform;     // image cover mapping: uv = p * xy + zw
     float4 src;         // srcW, srcH, maxMipLevel, sampleCount
+    float4 zoom;        // canvas zoom at the frame time: scale, canvas centre x, y (unzoomed canvas px)
     float4 cursorInfo;  // hasCursor, source corner radius (src px; window recordings), upscale sharpening 0…1, unused
     float4 ripple[4];   // x, y (output px), radius, alpha
     float4 rippleInfo;  // count, ring width (px)
@@ -35,7 +36,8 @@ struct Uniforms {
 struct SubSample {
     float4 view;    // viewport origin x, y (source px), k = source px per output px, screen lod
     float4 cursor;  // sprite top-left x, y, w, h (output px)
-    float4 extra;   // cursor lod
+    float4 extra;   // cursor lod, canvas zoom (1 = none)
+    float4 rect;    // the recording's rect on the output: x, y, w, h (px)
 };
 
 struct VOut { float4 pos [[position]]; };
@@ -166,21 +168,23 @@ fragment float4 glideFragment(VOut in [[stage_in]],
                               sampler screenSampler [[sampler(0)]],
                               sampler mipSampler [[sampler(1)]]) {
     float2 p = in.pos.xy;
+    // The point on the unzoomed canvas (background) under this output pixel.
+    float2 q = u.zoom.yz + (p - 0.5 * u.canvas.xy) / max(u.zoom.x, 1.0);
 
-    // Background.
+    // Background (zoomed with the canvas; the grain stays at output-pixel size).
     float3 col;
     if (u.bgBase.w > 0.5) {
-        col = bgTex.sample(mipSampler, p * u.bgXform.xy + u.bgXform.zw).rgb;
+        col = bgTex.sample(mipSampler, q * u.bgXform.xy + u.bgXform.zw).rgb;
     } else {
         // Mesh gradient: soft gaussian glows over the base (blended in sRGB, like design tools),
         // then static film grain at 1080p-pixel size so it looks the same at any output size.
-        float2 uv = float2(p.x / u.canvas.y, p.y / u.canvas.y); // height-normalised: round glows
+        float2 uv = float2(q.x / u.canvas.y, q.y / u.canvas.y); // height-normalised: round glows
         float aspect = u.canvas.x / u.canvas.y;
         float3 c = u.bgBase.rgb;
         int nb = int(u.bgInfo.x);
         if (u.bgInfo.w > 0.5) {
             // Linear gradient, CSS-style: the line spans corner to corner along the direction.
-            float2 f = p / u.canvas.xy - 0.5;
+            float2 f = q / u.canvas.xy - 0.5;
             float2 dir = u.bgBlob[0].yz;
             float t = clamp(0.5 + dot(f, dir) / max(abs(dir.x) + abs(dir.y), 1e-3), 0.0, 1.0);
             c = u.bgBlobColor[0].rgb;
@@ -204,52 +208,56 @@ fragment float4 glideFragment(VOut in [[stage_in]],
 
     float3 bgCol = col;
 
-    // Soft drop shadow under the content rect.
-    float R = max(u.look.y, 1.0);
-    float sd = roundedRectSDF(p - float2(0.0, u.look.w), u.content, u.look.x);
-    float sh = 1.0 - smoothstep(-0.35 * R, R, sd);
-    col *= 1.0 - u.look.z * sh * sh;
-
-    // Content (anti-aliased rounded-rect mask).
-    float d = roundedRectSDF(p, u.content, u.look.x);
-    float cov = clamp(0.5 - d, 0.0, 1.0);
-    if (cov > 0.0) {
-        float2 local = p - u.content.xy;
-        float2 srcSize = u.src.xy;
-        int n = int(u.src.w);
-        bool hasCursor = u.cursorInfo.x > 0.5;
-        float srcRadius = u.cursorInfo.y;
-        float3 acc = 0.0;
-        for (int i = 0; i < n; i++) {
-            SubSample ss = subs[i];
-            float2 srcPx = ss.view.xy + local * ss.view.z;
-            float3 c = sampleScreen(screen, screenSampler, srcPx / srcSize, ss.view.w, u.src.z, u.cursorInfo.z);
+    // Per shutter sub-sample: drop shadow, rounded-rect content mask, screen + cursor. The rect
+    // moves and scales with a canvas zoom, so its edge and shadow are motion-blurred too.
+    int n = int(u.src.w);
+    bool hasCursor = u.cursorInfo.x > 0.5;
+    float srcRadius = u.cursorInfo.y;
+    float2 srcSize = u.src.xy;
+    float3 acc = 0.0;
+    float covSum = 0.0;
+    for (int i = 0; i < n; i++) {
+        SubSample ss = subs[i];
+        float z = max(ss.extra.y, 1.0);
+        float rad = u.look.x * z;
+        float R = max(u.look.y * z, 1.0);
+        float sd = roundedRectSDF(p - float2(0.0, u.look.w * z), ss.rect, rad);
+        float sh = 1.0 - smoothstep(-0.35 * R, R, sd);
+        float3 c = bgCol * (1.0 - u.look.z * sh * sh);
+        float cov = clamp(0.5 - roundedRectSDF(p, ss.rect, rad), 0.0, 1.0);
+        if (cov > 0.0) {
+            float2 srcPx = ss.view.xy + (p - ss.rect.xy) * ss.view.z;
+            float3 sc = sampleScreen(screen, screenSampler, srcPx / srcSize, ss.view.w, u.src.z, u.cursorInfo.z);
             if (srcRadius > 0.0) {
                 // A recorded window's rounded corners are transparent (black) in the capture: show the
                 // background there, anti-aliased over ~1 output px.
                 float wd = roundedRectSDF(srcPx, float4(0.0, 0.0, srcSize), srcRadius) / max(ss.view.z, 1e-3);
-                c = mix(bgCol, c, clamp(0.5 - wd, 0.0, 1.0));
+                sc = mix(bgCol, sc, clamp(0.5 - wd, 0.0, 1.0));
             }
             if (hasCursor) {
                 float2 cuv = (p - ss.cursor.xy) / ss.cursor.zw;
                 if (all(cuv >= 0.0) && all(cuv <= 1.0)) {
                     float4 cc = sampleCursor(cursorTex, mipSampler, cuv, ss.extra.x);
-                    c = cc.rgb + c * (1.0 - cc.a);
+                    sc = cc.rgb + sc * (1.0 - cc.a);
                 }
             }
-            acc += c;
+            c = mix(c, sc, cov);
+            covSum += cov;
         }
-        float3 content = acc / float(max(n, 1));
+        acc += c;
+    }
+    col = acc / float(max(n, 1));
 
-        // Click ripples.
+    // Click ripples, on the recording only.
+    float covAvg = covSum / float(max(n, 1));
+    if (covAvg > 0.0) {
         int rc = int(u.rippleInfo.x);
         for (int i = 0; i < rc; i++) {
             float4 r = u.ripple[i];
             float dist = abs(length(p - r.xy) - r.z);
             float ring = 1.0 - smoothstep(u.rippleInfo.y * 0.5 - 0.75, u.rippleInfo.y * 0.5 + 0.75, dist);
-            content = mix(content, float3(1.0), ring * r.w);
+            col = mix(col, float3(1.0), ring * r.w * covAvg);
         }
-        col = mix(col, content, cov);
     }
 
     // Webcam bubble (over everything; not motion-blurred: it doesn't move with the camera).

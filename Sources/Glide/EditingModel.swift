@@ -119,28 +119,42 @@ extension AppModel {
         if interactive { updateInteractive(body) } else { edit(body) }
     }
 
-    /// Copies the zoom level and follow setting of zoom `id` to every zoom (one undo step).
+    /// Copies the zoom level, follow and canvas settings of zoom `id` to every zoom (one undo step).
     /// Each zoom keeps its own position, re-clamped for the new level.
     func applyZoomSettingsToAll(from id: String) {
         guard let src = displayedZooms.first(where: { $0.id == id }), let project else { return }
-        let crop = project.cropRect
+        let settings = settings
         edit { e in
             e.zooms = self.zooms(of: e).map { z in
                 var z = z
                 z.scale = src.scale
                 z.follow = src.follow
-                let c = CameraPlanner.clampCenter(x: z.centerX - crop.minX, y: z.centerY - crop.minY, scale: z.scale,
-                                                  W: crop.width, H: crop.height)
-                z.centerX = c.x + crop.minX; z.centerY = c.y + crop.minY
+                z.zoomCanvas = src.zoomsCanvas(settings)
+                let area = project.cameraRect(settings: settings, canvas: src.zoomsCanvas(settings))
+                let c = CameraPlanner.clampCenter(x: z.centerX - area.minX, y: z.centerY - area.minY, scale: z.scale,
+                                                  W: area.width, H: area.height)
+                z.centerX = c.x + area.minX; z.centerY = c.y + area.minY
                 return z
             }
         }
     }
 
-    /// Whether every zoom already has the level and follow setting of zoom `id`.
+    /// Whether every zoom already has the level, follow and canvas settings of zoom `id`.
     func allZoomsMatch(_ id: String) -> Bool {
         guard let src = displayedZooms.first(where: { $0.id == id }) else { return true }
-        return displayedZooms.allSatisfy { abs($0.scale - src.scale) < 1e-6 && $0.follow == src.follow }
+        return displayedZooms.allSatisfy { abs($0.scale - src.scale) < 1e-6 && $0.follow == src.follow
+            && $0.zoomsCanvas(settings) == src.zoomsCanvas(settings) }
+    }
+
+    /// Sets whether zoom `id` magnifies the whole canvas, keeping its centre inside the new area.
+    func setZoomCanvas(id: String, _ on: Bool) {
+        guard let project else { return }
+        let area = project.cameraRect(settings: settings, canvas: on)
+        updateZoom(id: id, interactive: false) { z in
+            z.zoomCanvas = on
+            let c = CameraPlanner.clampCenter(x: z.centerX, y: z.centerY, scale: z.scale, in: area)
+            z.centerX = c.x; z.centerY = c.y
+        }
     }
 
     func addZoom(at t: Double) {

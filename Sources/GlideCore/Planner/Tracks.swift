@@ -23,9 +23,11 @@ public struct CameraState: Equatable {
     public var centerY: Double
     /// 1.0 = whole screen visible; 2.0 = half the width visible.
     public var scale: Double
+    /// 0 = zoom inside a fixed frame, 1 = zoom the whole canvas; in between while blending.
+    public var canvas: Double
 
-    public init(centerX: Double, centerY: Double, scale: Double) {
-        self.centerX = centerX; self.centerY = centerY; self.scale = scale
+    public init(centerX: Double, centerY: Double, scale: Double, canvas: Double = 0) {
+        self.centerX = centerX; self.centerY = centerY; self.scale = scale; self.canvas = canvas
     }
 }
 
@@ -35,6 +37,8 @@ public struct CameraTrack: Equatable {
     public var cx: [Double]
     public var cy: [Double]
     public var scale: [Double]
+    /// Whole-canvas zoom amount 0…1 (empty = 0 throughout).
+    public var canvas: [Double] = []
 
     public var count: Int { cx.count }
 
@@ -45,7 +49,8 @@ public struct CameraTrack: Equatable {
         let ls = log(scale[i]) + (log(scale[j]) - log(scale[i])) * f
         return CameraState(centerX: cx[i] + (cx[j] - cx[i]) * f,
                            centerY: cy[i] + (cy[j] - cy[i]) * f,
-                           scale: exp(ls))
+                           scale: exp(ls),
+                           canvas: canvas.count == count ? canvas[i] + (canvas[j] - canvas[i]) * f : 0)
     }
 }
 

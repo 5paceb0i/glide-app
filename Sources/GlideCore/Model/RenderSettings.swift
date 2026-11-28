@@ -38,6 +38,9 @@ public struct RenderSettings: Codable, Equatable {
 
     // MARK: Auto zoom
     public var autoZoom = true
+    /// Zooms magnify the whole canvas (background, frame and recording) instead of the recording
+    /// inside a fixed frame: zooming near an edge shrinks the padding there.
+    public var zoomCanvas = true
     public var maxZoom = 2.0
     /// A segment may only grow while its padded bounding box still fits at this zoom.
     public var minZoom = 1.4
