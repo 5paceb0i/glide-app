@@ -54,18 +54,13 @@
 
   /* Hero */
   .hero { position: relative; isolation: isolate; text-align: center; padding: 56px 0 24px; }
-  /* Pixel field: a grid of square pixels, mostly dim, with random ones slowly glowing up and
-     fading. Used as a motif behind the hero, section headings and the closing card. Drawn by the
-     script; each use fades out at its edges and is dimmed behind its text. */
+  /* Pixel field: square pixels, mostly dim, with random ones slowly glowing up and fading.
+     Irregular clusters of it sit down the page's side margins; a full grid fills the closing card. */
   .pixel-field { position: absolute; z-index: -1; pointer-events: none; }
-  .band-field {                  /* full-width band behind a heading */
-    left: 50%; width: 100vw; margin-left: -50vw;
-    -webkit-mask: radial-gradient(ellipse 60% 75% at 50% 45%, rgba(0,0,0,0.35) 0%, #000 45%, transparent 85%);
-            mask: radial-gradient(ellipse 60% 75% at 50% 45%, rgba(0,0,0,0.35) 0%, #000 45%, transparent 85%);
-  }
-  .hero-field { top: -90px; height: 640px; }
-  .section-field { top: 20px; height: 300px; }
-  section#demo, section#features, section#faq { position: relative; isolation: isolate; }
+  /* Clusters of the pixel grid scattered down the page's side margins (added by the script). */
+  body { position: relative; }
+  .gutters { position: absolute; z-index: -1; inset: 0 0 auto 0; pointer-events: none; overflow: hidden; }
+  .gutters .pixel-field { position: absolute; }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
   /* Shimmer: a soft white band slides across the icon every few seconds. Clipped to the icon's
@@ -220,7 +215,6 @@
   .motion .hero > :nth-child(2) { animation-delay: 0.08s; }
   .motion .hero > :nth-child(3) { animation-delay: 0.16s; }
   .motion .hero > :nth-child(4) { animation-delay: 0.24s; }
-  .motion .hero > .hero-field { animation: fadeIn 2s ease 0.3s backwards; }
   @keyframes fadeIn { from { opacity: 0; } }
   .motion .hero > :nth-child(6) { animation-delay: 0.36s; animation-duration: 1.2s; }
   @keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } }
@@ -389,14 +383,12 @@
         <span class="meta" id="download-meta">Free · macOS 14 Sonoma or later · Apple silicon</span>
       </div>
 
-      <canvas class="pixel-field band-field hero-field" aria-hidden="true"></canvas>
       <div class="frame hero-video">
         <video src="media/hero.mp4" poster="media/hero.jpg" width="1600" height="900" autoplay muted loop playsinline preload="auto" aria-label="A recording made with Glide: it zooms in on each click and follows the cursor"></video>
       </div>
     </div>
 
     <section id="demo">
-      <canvas class="pixel-field band-field section-field" aria-hidden="true"></canvas>
       <h2>Made entirely in Glide.</h2>
       <p class="sub">Every clip on this page was recorded and edited in Glide. No other video editor involved.</p>
       <div class="rows">
@@ -444,7 +436,6 @@
     </section>
 
     <section id="features">
-      <canvas class="pixel-field band-field section-field" aria-hidden="true"></canvas>
       <h2>Everything else you need.</h2>
       <p class="sub">Frame it, trim it, export it. Every setting stays editable, so you can come back and change anything later.</p>
       <div class="bento">
@@ -530,7 +521,6 @@
     </section>
 
     <section id="faq">
-      <canvas class="pixel-field band-field section-field" aria-hidden="true"></canvas>
       <h2>Questions</h2>
       <div class="faq">
         <details>
@@ -562,7 +552,7 @@
 
     <section class="outro">
       <div class="outro-card">
-        <div class="outro-bg" aria-hidden="true"><canvas class="pixel-field"></canvas><div class="glow a"></div><div class="glow b"></div></div>
+        <div class="outro-bg" aria-hidden="true"><canvas class="pixel-field" data-full></canvas><div class="glow a"></div><div class="glow b"></div></div>
         <ul class="chips" aria-hidden="true">
           <li>Automatic zoom</li>
           <li>Motion blur</li>
@@ -721,81 +711,122 @@
   });
 })();
 
-// Pixel field: square pixels on a grid, almost all dim. About one in fourteen is "live": it
-// slowly glows up (violet, lavender or white, with a soft halo) and fades back out, each on its
-// own clock, so a few are always lit somewhere. The dim grid is drawn once per resize; only the
-// live pixels are drawn each frame, at 30 fps, and only for fields on screen. Reduced motion:
-// one still frame.
+// Pixel field: square pixels on a grid, mostly dim, with about one in ten "live": it slowly
+// glows up (violet, lavender or white, with a soft halo) and fades back out on its own clock.
+// Two uses:
+//  - irregular clusters scattered down the left and right margins of the page, outside the
+//    content column, so the sides aren't empty (built from a few overlapping blobs with random
+//    gaps, fainter towards their ragged edges; rebuilt on resize, same layout every time);
+//  - a full grid inside the closing card.
+// Only fields on screen are drawn, at 30 fps. Reduced motion: one still frame.
 (() => {
-  const fields = [...document.querySelectorAll(".pixel-field")];
-  if (!fields.length) return;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const PITCH = 16, CELL = 10, LIVE = 0.07;
+  const PITCH = 16, CELL = 10, CONTENT = 1040;
   const COLORS = ["#a772ff", "#c2a8ff", "#d4c6ff", "#ffffff"];
   const hash = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
-  // Soft violet halo, drawn once and stamped behind each lit pixel.
   const halo = document.createElement("canvas"); halo.width = halo.height = 64;
   { const g = halo.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     r.addColorStop(0, "rgba(167,114,255,0.9)"); r.addColorStop(0.35, "rgba(167,114,255,0.35)"); r.addColorStop(1, "rgba(167,114,255,0)");
     g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
 
-  const state = fields.map((canvas, n) => ({ canvas, ctx: canvas.getContext("2d"), base: document.createElement("canvas"), seed: n * 7.31, live: [], w: 0, h: 0, visible: false }));
+  const gutters = document.createElement("div");
+  gutters.className = "gutters"; gutters.setAttribute("aria-hidden", "true");
+  document.body.prepend(gutters);
+  let fields = [];
+  const io = new IntersectionObserver(entries => { for (const e of entries) { const f = fields.find(f => f.canvas === e.target); if (f) f.visible = e.isIntersecting; } });
 
-  function layout(f) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    f.w = f.canvas.clientWidth; f.h = f.canvas.clientHeight;
-    for (const c of [f.canvas, f.base]) { c.width = Math.round(f.w * dpr); c.height = Math.round(f.h * dpr); }
-    f.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const b = f.base.getContext("2d"); b.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Centre the grid so it lines up symmetrically.
-    const cols = Math.floor(f.w / PITCH), rows = Math.floor(f.h / PITCH);
-    const ox = (f.w - cols * PITCH + PITCH - CELL) / 2, oy = (f.h - rows * PITCH + PITCH - CELL) / 2;
-    b.fillStyle = "rgba(255,255,255,0.035)";
-    f.live = [];
+  // Cells of a field: [x, y, base alpha, live pixel or null].
+  function makeCells(cols, rows, seed, shape) {
+    const cells = [];
+    const blobs = shape === "blob" ? Array.from({ length: 3 + Math.floor(hash(seed, 1) * 3) }, (_, i) => ({
+      x: cols * (0.3 + 0.4 * hash(seed, i, 2)), y: rows * (0.28 + 0.44 * hash(seed, i, 3)), r: 1.6 + 1.8 * hash(seed, i, 4),
+    })) : [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      const x = ox + c * PITCH, y = oy + r * PITCH;
-      b.fillRect(x, y, CELL, CELL);
-      if (hash(c, r, f.seed) < LIVE) f.live.push({
-        x, y, rate: 0.35 + 0.6 * hash(c, r, f.seed + 1), phase: hash(c, r, f.seed + 2) * 6.283,
-        color: COLORS[Math.floor(hash(c, r, f.seed + 3) * COLORS.length)], peak: 0.5 + 0.5 * hash(c, r, f.seed + 4),
-      });
+      let edge = 1;
+      if (shape === "blob") {
+        let field = 0;
+        for (const b of blobs) field += (b.r * b.r) / ((c - b.x) ** 2 + (r - b.y) ** 2 + 0.5);
+        if (field < 1.3) continue;                                      // outside the cluster
+        edge = Math.min(1, (field - 1.3) / 2.2);                        // 0 at the outline → 1 inside
+        if (hash(c, r, seed + 5) < 0.08 + 0.55 * (1 - edge)) continue;  // gaps, more of them near the edge
+      }
+      const live = hash(c, r, seed) < (shape === "blob" ? 0.12 : 0.07) ? {
+        rate: 0.35 + 0.6 * hash(c, r, seed + 1), phase: hash(c, r, seed + 2) * 6.283,
+        color: COLORS[Math.floor(hash(c, r, seed + 3) * COLORS.length)], peak: (0.5 + 0.5 * hash(c, r, seed + 4)) * (0.5 + 0.5 * edge),
+      } : null;
+      cells.push([c * PITCH, r * PITCH, shape === "blob" ? 0.03 + 0.04 * edge : 0.035, live]);
     }
+    return cells;
+  }
+
+  function setup(canvas, w, h, cells) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const base = document.createElement("canvas");
+    for (const c of [canvas, base]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const ctx = canvas.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const b = base.getContext("2d"); b.setTransform(dpr, 0, 0, dpr, 0, 0); b.fillStyle = "#fff";
+    for (const [x, y, a] of cells) { b.globalAlpha = a; b.fillRect(x, y, CELL, CELL); }
+    return { canvas, ctx, base, w, h, live: cells.filter(c => c[3]), visible: false };
+  }
+
+  function build() {
+    fields.forEach(f => io.unobserve(f.canvas));
+    gutters.replaceChildren();
+    fields = [];
+    // Side clusters: only when there's room beside the content column.
+    const vw = document.documentElement.clientWidth, gutter = (vw - CONTENT) / 2;
+    const page = document.documentElement.scrollHeight;
+    gutters.style.height = `${page}px`;
+    if (gutter >= 110) {
+      const cols = 16, rows = 18, size = [cols * PITCH, rows * PITCH];
+      for (let i = 0, y = 40; y < page - 200; i++) {
+        const left = hash(i, 91) < 0.5;
+        const x = left ? -60 + hash(i, 92) * Math.max(0, gutter - size[0] + 40)
+                       : vw - size[0] + 60 - hash(i, 92) * Math.max(0, gutter - size[0] + 40);
+        const canvas = document.createElement("canvas");
+        canvas.className = "pixel-field";
+        canvas.style.cssText = `left:${Math.round(x)}px;top:${Math.round(y)}px;width:${size[0]}px;height:${size[1]}px`;
+        gutters.append(canvas);
+        fields.push(setup(canvas, size[0], size[1], makeCells(cols, rows, i * 7.31 + 3, "blob")));
+        y += 300 + hash(i, 93) * 380;
+      }
+    }
+    // Full grids (the closing card).
+    document.querySelectorAll("canvas.pixel-field[data-full]").forEach((canvas, n) => {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      fields.push(setup(canvas, w, h, makeCells(Math.ceil(w / PITCH), Math.ceil(h / PITCH), 101 + n * 7.31, "full")));
+    });
+    fields.forEach(f => io.observe(f.canvas));
+    fields.forEach(f => draw(f, still ? 2 : performance.now() / 1000));
   }
 
   function draw(f, t) {
     const { ctx } = f;
     ctx.clearRect(0, 0, f.w, f.h);
     ctx.drawImage(f.base, 0, 0, f.w, f.h);
-    for (const p of f.live) {
-      // Mostly off: a sharpened sine, so each pixel spends most of its cycle dark and glows
-      // up and down smoothly when its turn comes.
-      const v = Math.max(0, Math.sin(t * p.rate + p.phase)) ** 3 * p.peak;
+    for (const [x, y, , p] of f.live) {
+      const v = Math.max(0, Math.sin(t * p.rate + p.phase)) ** 3 * p.peak;   // mostly dark, glows up and down
       if (v < 0.02) continue;
       ctx.globalAlpha = v * 0.6;
-      ctx.drawImage(halo, p.x + CELL / 2 - 20, p.y + CELL / 2 - 20, 40, 40);
+      ctx.drawImage(halo, x + CELL / 2 - 20, y + CELL / 2 - 20, 40, 40);
       ctx.globalAlpha = 0.15 + 0.75 * v;
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x, p.y, CELL, CELL);
+      ctx.fillRect(x, y, CELL, CELL);
     }
     ctx.globalAlpha = 1;
   }
 
-  const relayout = () => { state.forEach(layout); state.forEach(f => draw(f, still ? 2 : performance.now() / 1000)); };
-  relayout();
-  window.addEventListener("resize", relayout);
-  window.addEventListener("load", relayout);
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(build, 150); });
+  window.addEventListener("load", build);
+  build();
   if (still) return;
-
-  const io = new IntersectionObserver(entries => {
-    for (const e of entries) state.find(f => f.canvas === e.target).visible = e.isIntersecting;
-  });
-  state.forEach(f => io.observe(f.canvas));
   let lastDraw = 0;
   (function loop(ms) {
     requestAnimationFrame(loop);
     if (ms - lastDraw < 1000 / 30) return;
     lastDraw = ms;
-    for (const f of state) if (f.visible) draw(f, ms / 1000);
+    for (const f of fields) if (f.visible) draw(f, ms / 1000);
   })(0);
 })();
 </script>
