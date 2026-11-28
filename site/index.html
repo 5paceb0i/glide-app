@@ -247,7 +247,13 @@
   /* Screenshots sit at the bottom of their tile, bleeding off the edges, fading in at the top. */
   .tile-shot {
     display: block; margin: auto -22px -20px; width: calc(100% + 44px); height: auto;
-    -webkit-mask: linear-gradient(to bottom, transparent, #000 18%); mask: linear-gradient(to bottom, transparent, #000 18%);
+    /* An eased fade (many stops along a smooth curve) so there's no visible line where it starts. */
+    --fade: linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.03) 4%, rgba(0,0,0,0.1) 8%, rgba(0,0,0,0.22) 12%,
+      rgba(0,0,0,0.38) 16%, rgba(0,0,0,0.55) 20%, rgba(0,0,0,0.72) 24%, rgba(0,0,0,0.86) 28%, rgba(0,0,0,0.95) 32%, #000 36%);
+    -webkit-mask: var(--fade); mask: var(--fade);
+  }
+  .tile-export .tile-shot {
+    --fade: linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.1) 4%, rgba(0,0,0,0.35) 9%, rgba(0,0,0,0.7) 14%, rgba(0,0,0,0.92) 18%, #000 22%);
   }
   /* These fill whatever height their row ends up with (set by the neighbouring tiles), cropping
      instead of leaving a gap. height: 0 stops them from making the row taller themselves. */
