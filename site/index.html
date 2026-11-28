@@ -52,15 +52,15 @@
   /* Shimmer: a soft white band slides across the icon every few seconds. Clipped to the icon's
      visible rounded square (its image has 11 px of transparent padding). */
   .shine { position: absolute; inset: 11px; border-radius: 22px; overflow: hidden; pointer-events: none; }
-  .shine::before {
-    content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 70%;
+  .shine::before {           /* a band at 45° that travels from the top-left corner to the bottom-right */
+    content: ""; position: absolute; left: 50%; top: 50%; width: 63px; height: 200px; margin: -100px 0 0 -31.5px;
     background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0));
-    transform: translateX(-130%) skewX(-20deg);
+    transform: rotate(45deg) translateX(-100px);
   }
   .motion .shine::before { animation: shine 6s ease-in-out 1.2s infinite; }
   @keyframes shine {
-    0% { transform: translateX(-130%) skewX(-20deg); }
-    25%, 100% { transform: translateX(170%) skewX(-20deg); }
+    0% { transform: rotate(45deg) translateX(-100px); }
+    18%, 100% { transform: rotate(45deg) translateX(100px); }
   }
   h1 {
     margin: 22px auto 14px; max-width: 900px;
