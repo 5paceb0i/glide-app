@@ -63,7 +63,15 @@
     -webkit-mask: radial-gradient(ellipse 60% 75% at 50% 45%, rgba(0,0,0,0.35) 0%, #000 45%, transparent 85%);
             mask: radial-gradient(ellipse 60% 75% at 50% 45%, rgba(0,0,0,0.35) 0%, #000 45%, transparent 85%);
   }
-  .hero-field { top: -90px; height: 640px; }
+  /* Hero: the grid lives at the sides and fades out towards the middle, where the text and
+     button are (and towards the bottom, behind the video). */
+  .hero-field { top: -90px; height: 640px;
+    -webkit-mask: radial-gradient(ellipse 50% 90% at 50% 35%, transparent 35%, rgba(0,0,0,0.5) 62%, #000 85%),
+                  linear-gradient(to bottom, #000 55%, transparent 95%);
+    -webkit-mask-composite: source-in;
+            mask: radial-gradient(ellipse 50% 90% at 50% 35%, transparent 35%, rgba(0,0,0,0.5) 62%, #000 85%),
+                  linear-gradient(to bottom, #000 55%, transparent 95%);
+            mask-composite: intersect; }
   .section-field { top: 20px; height: 300px; }
   section#demo, section#features, section#faq { position: relative; isolation: isolate; }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
@@ -750,7 +758,7 @@
     // Centre the grid so it lines up symmetrically.
     const cols = Math.floor(f.w / PITCH), rows = Math.floor(f.h / PITCH);
     const ox = (f.w - cols * PITCH + PITCH - CELL) / 2, oy = (f.h - rows * PITCH + PITCH - CELL) / 2;
-    b.fillStyle = "rgba(255,255,255,0.035)";
+    b.fillStyle = "rgba(255,255,255,0.022)";
     f.live = [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const x = ox + c * PITCH, y = oy + r * PITCH;
