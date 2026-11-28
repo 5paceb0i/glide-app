@@ -192,11 +192,12 @@
 
   /* FAQ */
   .faq { max-width: 680px; margin: 0 auto; }
-  details { border-bottom: 1px solid var(--border); padding: 16px 2px; }
+  details { border-bottom: 1px solid var(--border); padding: 16px 2px; overflow: hidden; }
   summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
   summary::-webkit-details-marker { display: none; }
-  summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 20px; line-height: 1; }
-  details[open] summary::after { content: "–"; }
+  summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 22px; line-height: 1; transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  details[open] summary::after { transform: rotate(45deg); }   /* + turns into × */
+  details.closing summary::after { transform: none; }
   details p { color: var(--muted); margin: 10px 0 0; font-size: 15px; }
 
   footer { margin-top: 80px; padding: 28px 0 40px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13.5px; }
@@ -226,7 +227,6 @@
   <header>
     <a class="brand" href="./"><img src="favicon.png" alt="">Glide</a>
     <nav>
-      <a class="hide-sm" href="#demo">Demo</a>
       <a href="#features">Features</a>
       <a href="#install">Install</a>
       <a class="hide-sm" href="#faq">FAQ</a>
@@ -534,6 +534,31 @@
 })();
 
 
+
+// FAQ: animate answers opening and closing (the height slides, the text fades). Without this
+// script, or with reduced motion on, <details> still opens and closes instantly as normal.
+(() => {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ease = "cubic-bezier(0.2, 0.7, 0.2, 1)";
+  document.querySelectorAll(".faq details").forEach(d => {
+    const summary = d.querySelector("summary"), body = d.querySelector("p");
+    let anim = null;
+    summary.addEventListener("click", e => {
+      e.preventDefault();
+      const from = d.getBoundingClientRect().height;
+      const opening = !d.open || d.classList.contains("closing");
+      anim?.cancel();
+      if (opening) { d.classList.remove("closing"); d.open = true; }
+      else d.classList.add("closing");
+      const pad = parseFloat(getComputedStyle(d).paddingTop) + parseFloat(getComputedStyle(d).paddingBottom);
+      const to = opening ? d.scrollHeight + 1 : summary.offsetHeight + pad + 1;
+      anim = d.animate({ height: [`${from}px`, `${to}px`] }, { duration: 320, easing: ease });
+      body.animate({ opacity: opening ? [0, 1] : [1, 0], transform: opening ? ["translateY(-4px)", "none"] : ["none", "translateY(-4px)"] },
+                   { duration: opening ? 320 : 200, easing: ease, fill: "forwards" });
+      anim.onfinish = () => { if (!opening) { d.open = false; d.classList.remove("closing"); } anim = null; };
+    });
+  });
+})();
 </script>
 </body>
 </html>
