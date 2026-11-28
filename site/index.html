@@ -245,6 +245,7 @@
   /* Private, updates, free: three small features side by side in one tile. */
   .tile-trio { flex-direction: row; gap: 28px; align-items: center; }
   .tile-trio .mini { flex: 1; }
+  .tile-copy { justify-content: center; }
   .tile-text p { max-width: 460px; }
   /* Media tiles: the visual sits in its own rounded inset panel at the top, the text below it. */
   .tile.media { padding: 8px; }
@@ -262,9 +263,6 @@
   .tile-timeline .well { padding: 18px 20px; }
   .tile-timeline .mini-timeline { width: 100%; margin-top: 0; }
 
-  .keys { display: flex; align-items: center; gap: 6px; }
-  .keys kbd { font-size: 18px; padding: 6px 12px; border-radius: 9px; }
-  .keys span { color: var(--muted); margin: 0 6px; }
 
   /* A miniature of Glide's timeline: the clip, zoom blocks and a moving playhead. */
   .mini-timeline { position: relative; margin-top: auto; padding-top: 14px; }
@@ -481,12 +479,10 @@
           </div>
         </div>
 
-        <div class="card tile media tile-copy">
-          <div class="tile-text">
-            <h3>Or just copy it</h3>
-            <p>Copy the video to the clipboard and paste it straight into Slack, Mail or Notes.</p>
-          </div>
-          <div class="well"><div class="keys" aria-hidden="true"><kbd>⌘</kbd><kbd>C</kbd><span>→</span><kbd>⌘</kbd><kbd>V</kbd></div></div>
+        <div class="card tile tile-copy">
+          <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg></div>
+          <h3>Or just copy it</h3>
+          <p>Copy the video to the clipboard and paste it straight into Slack, Mail or Notes.</p>
         </div>
 
         <div class="card tile tile-trio">
