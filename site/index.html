@@ -252,6 +252,10 @@
   .motion .hero > :nth-child(2) { animation-delay: 0.08s; }
   .motion .hero > :nth-child(3) { animation-delay: 0.16s; }
   .motion .hero > :nth-child(4) { animation-delay: 0.24s; }
+  /* The closing card's two drifting violet glows, turned upside down along the top of the hero. */
+  .outro-bg.hero-glow { inset: auto; top: -90px; left: 50%; width: 100vw; height: 520px; margin-left: -50vw;
+    z-index: -1; overflow: hidden; transform: rotate(180deg); }
+  .motion .hero > .hero-glow { animation: fadeIn 1.6s ease backwards; }
   .motion .hero > .hero-field { animation: fadeIn 2s ease 0.3s backwards; }
   @keyframes fadeIn { from { opacity: 0; } }
   .motion .hero > :nth-child(6) { animation-delay: 0.36s; animation-duration: 1.2s; }
@@ -439,6 +443,7 @@
       <div class="frame hero-video">
         <video src="media/hero.mp4" poster="media/hero.jpg" width="1600" height="900" autoplay muted loop playsinline preload="auto" aria-label="A recording made with Glide: it zooms in on each click and follows the cursor"></video>
       </div>
+      <div class="outro-bg hero-glow" aria-hidden="true"><div class="glow a"></div><div class="glow b"></div></div>
     </div>
 
     <section id="demo">
