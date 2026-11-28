@@ -118,6 +118,21 @@
   }
   .hero-stage:hover::after { opacity: 1; }
   .hero-stage .hero-video { margin: 0 auto; }
+  .hero-stage { padding: 48px; }
+  /* Same travelling border light as the closing card. */
+  .hero-stage::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; z-index: 2; pointer-events: none;
+    background: conic-gradient(from var(--spin), transparent 0 62%, rgba(167, 114, 255, 0.9) 75%, #fff 80%, rgba(167, 114, 255, 0.9) 85%, transparent 95%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .motion .hero-stage::before { animation: spin 8s linear infinite; }
+  /* Dots show in the margin around the video (the video covers the middle). */
+  .hero-stage .outro-bg .dots { -webkit-mask: none; mask: none; opacity: 0.9; }
+  /* Glows bleed out from behind the video's top-left and bottom-right corners. */
+  .hero-stage .outro-bg .glow { opacity: 0.7; }
+  .hero-stage .outro-bg .glow.a { left: -120px; top: -140px; bottom: auto; margin: 0; }
+  .hero-stage .outro-bg .glow.b { left: auto; right: -140px; bottom: -160px; margin: 0; opacity: 0.55; }
 
   /* Features: full-width clips that stick and pile up on each other as you scroll. */
   .rows { display: grid; gap: 14vh; padding-bottom: 6vh; }
