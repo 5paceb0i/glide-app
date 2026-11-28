@@ -176,7 +176,6 @@
     -webkit-mask: linear-gradient(to bottom, transparent, #000 18%); mask: linear-gradient(to bottom, transparent, #000 18%);
   }
   .tile-bg .tile-shot { margin-left: 0; width: calc(100% + 22px); border-top-left-radius: 12px; }
-  .tile-export .tile-shot { aspect-ratio: 16 / 8; object-fit: cover; object-position: 50% 45%; }
 
   .keys { margin-top: auto; display: flex; align-items: center; gap: 6px; }
   .keys kbd { font-size: 18px; padding: 6px 12px; border-radius: 9px; }
@@ -195,11 +194,6 @@
   .motion .mt-head { animation: playhead 8s linear infinite; }
   @keyframes playhead { from { left: 0; } to { left: calc(100% - 2px); } }
 
-  /* Audio levels that bounce. */
-  .wave { margin-top: auto; display: flex; align-items: center; gap: 5px; height: 56px; }
-  .wave i { flex: 1; height: calc(var(--h) * 100%); border-radius: 3px; background: linear-gradient(to top, var(--accent), var(--lavender)); opacity: 0.85; }
-  .motion .wave i { animation: level 1.1s ease-in-out var(--d) infinite alternate; }
-  @keyframes level { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
   .card {
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
     padding: 22px 22px 20px;
@@ -366,7 +360,7 @@
             <h3>Export up to 4K</h3>
             <p>MP4 at 60 fps, in H.264 or HEVC.</p>
           </div>
-          <img class="tile-shot" src="media/exporting.jpg" width="1000" height="762" loading="lazy" alt="The export progress bar, a glowing dithered fill at 59 percent">
+          <img class="tile-shot" src="media/export-sheet.jpg" width="1000" height="762" loading="lazy" alt="The export sheet with resolution, frame rate and format options">
         </div>
 
         <div class="card tile tile-copy">
@@ -395,7 +389,7 @@
             <h3>Camera and audio</h3>
             <p>Your webcam in a bubble, system audio and your microphone, each with its own volume.</p>
           </div>
-          <div class="wave" aria-hidden="true"><i style="--h:0.35;--d:0s"></i><i style="--h:0.6;--d:0.1s"></i><i style="--h:0.9;--d:0.25s"></i><i style="--h:0.5;--d:0.4s"></i><i style="--h:0.75;--d:0.15s"></i><i style="--h:1;--d:0.3s"></i><i style="--h:0.55;--d:0.05s"></i><i style="--h:0.8;--d:0.35s"></i><i style="--h:0.4;--d:0.2s"></i><i style="--h:0.65;--d:0.45s"></i><i style="--h:0.3;--d:0.1s"></i><i style="--h:0.5;--d:0.3s"></i></div>
+          <video class="tile-shot" data-src="media/camera.mp4" poster="media/camera.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A webcam bubble in the corner of a recording, shrinking when Glide zooms in"></video>
         </div>
 
         <div class="card tile">
