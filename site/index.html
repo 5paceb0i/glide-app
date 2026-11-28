@@ -45,7 +45,9 @@
 
   /* Header */
   /* Nav stays at the top on a frosted glass bar that spans the window. */
-  header { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  header { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; height: 60px;
+    transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .nav-hidden header { transform: translateY(-100%); }
   header::before {
     content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; margin-left: -50vw;
     background: rgba(11, 11, 16, 0.55);
@@ -147,7 +149,8 @@
   /* The section heading sticks under the nav while the clips stack below it. --head is the
      heading's height, measured by the script. */
   #demo { --nav: 60px; --head: 120px; }
-  .demo-head { position: sticky; top: var(--nav); z-index: 5; padding: 18px 0 6px; }
+  .nav-hidden #demo { --nav: 0px; }
+  .demo-head { position: sticky; top: var(--nav); z-index: 5; padding: 18px 0 6px; transition: top 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
   .demo-head::before {           /* page-coloured backdrop so clips slide under the heading cleanly */
     content: ""; position: absolute; z-index: -1; top: 0; bottom: -28px; left: 50%; width: 100vw; margin-left: -50vw;
     background: linear-gradient(to bottom, var(--bg) 78%, rgba(11, 11, 16, 0));
@@ -155,7 +158,8 @@
   .demo-head .sub { margin-bottom: 18px; }
   .row {
     position: sticky; top: calc(var(--nav) + var(--head) + 14px + var(--i) * 16px);
-    width: min(100%, (100vh - var(--nav) - var(--head) - 90px) * 16 / 9); margin: 0 auto;
+    width: min(100%, (100vh - 60px - var(--head) - 90px) * 16 / 9); margin: 0 auto;
+    transition: top 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
   .card-stack {
     transform-origin: 50% 0; will-change: transform, filter;
@@ -285,7 +289,7 @@
     margin: 0 0 14px; text-align: center;
     background: linear-gradient(180deg, #fff 35%, #cdbfff); -webkit-background-clip: text; background-clip: text; color: transparent;
   }
-  .sub { text-align: center; color: var(--muted); margin: 0 auto 40px; max-width: 580px; font-size: 17px;
+  .sub { text-align: center; color: var(--muted); margin: 0 auto 40px; max-width: 760px; font-size: 17px;
     line-height: 1.45; letter-spacing: -0.011em; }
   .kicker {
     display: table; margin: 0 auto 16px; padding: 5px 12px 5px 10px; border-radius: 999px;
@@ -956,6 +960,17 @@
     });
     sync();
   }
+})();
+
+// Nav: hides while scrolling down, comes back as soon as you scroll up (always shown near the top).
+(() => {
+  let lastY = window.scrollY;
+  window.addEventListener("scroll", () => {
+    const y = window.scrollY, root = document.documentElement;
+    if (y < 80 || y < lastY - 4) root.classList.remove("nav-hidden");
+    else if (y > lastY + 4) root.classList.add("nav-hidden");
+    if (Math.abs(y - lastY) > 4) lastY = y;
+  }, { passive: true });
 })();
 </script>
 </body>
