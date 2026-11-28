@@ -57,7 +57,8 @@
   /* The export bar's look as a horizon behind the top of the hero video: dithered violet light,
      dense and bright at a glowing edge and thinning upward, with embers rising. Drawn by the
      script, which also places it so the edge sits on the video's top. */
-  .hero-dither { position: absolute; z-index: -1; left: 50%; width: 100vw; height: 480px; margin-left: -50vw; pointer-events: none; }
+  .hero-dither { position: absolute; z-index: -1; left: 50%; width: 100vw; height: 160px; margin-left: -50vw; pointer-events: none;
+    -webkit-mask: linear-gradient(to top, #000 55%, transparent); mask: linear-gradient(to top, #000 55%, transparent); }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
   /* Shimmer: a soft white band slides across the icon every few seconds. Clipped to the icon's
@@ -104,7 +105,7 @@
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
   }
   .frame video, .frame img { display: block; width: 100%; height: auto; }
-  .hero-video { margin: 44px auto 0; max-width: 980px; padding: 6px; border-radius: 22px;
+  .hero-video { margin: 88px auto 0; max-width: 980px; padding: 6px; border-radius: 22px;
     background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.08);
     box-shadow: 0 30px 90px rgba(124, 92, 255, 0.22), 0 20px 60px rgba(0, 0, 0, 0.5); }
   .hero-video video { border-radius: 16px; }
@@ -348,7 +349,7 @@
     .tile-cam .well { min-height: 0; aspect-ratio: 4 / 3; }
     .steps li { padding-left: 58px; }
     .steps li::before { left: 16px; }
-    .hero-video { margin-top: 32px; padding: 4px; border-radius: 14px; }
+    .hero-video { margin-top: 64px; padding: 4px; border-radius: 14px; }
     .hero-video video { border-radius: 10px; }
     .caption { position: static; padding: 16px 18px 18px; background: var(--surface); }
   }
@@ -730,10 +731,12 @@
   const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   const hash = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
   const smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-  const PITCH = 4, DOT = 3, FALL = 120, BELOW = 40;               // fades out ~440 px up, inside the canvas
+  const PITCH = 4, DOT = 3, FALL = 36, BELOW = 36;               // a low band: k falls below 0.03 ~125 px up
   const HI = "#ffffff", LAV = "#d4c6ff", VIOLET = "#a772ff", ACCENT = "#8f6bff";
   let w = 0, h = 0, dpr = 1, horizon = 0, span = 0, running = false, raf = 0, last = 0, lastDraw = -1;
   let cols = 0, rows = 0, across = [], cells = [];
+  // Sideways: flat across most of the video's width, easing off near its ends (no dome).
+  const acrossAt = x => { const d = Math.abs(x - w / 2) / span; return d >= 1 ? 0 : (1 - d ** 4) ** 1.5; };
   const embers = [];
 
   function layout() {
@@ -741,32 +744,32 @@
     h = canvas.offsetHeight; w = canvas.offsetWidth;
     canvas.style.top = `${video.offsetTop - h + BELOW}px`;        // edge sits on the video's top
     horizon = h - BELOW;
-    span = Math.min(w * 0.45, video.offsetWidth * 0.6);
+    span = Math.min(w * 0.48, video.offsetWidth * 0.56);
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Per-cell constants: brightness level k, its colour, how random it is, its own rate/phase,
     // its ordered-dither threshold, and whether it can spark.
     cols = Math.ceil(w / PITCH); rows = Math.ceil(horizon / PITCH);
-    across = Array.from({ length: cols }, (_, c) => { const d = (c * PITCH - w / 2) / span; return Math.abs(d) >= 1 ? 0 : (1 - d * d) ** 1.5; });
+    across = Array.from({ length: cols }, (_, c) => acrossAt(c * PITCH));
     cells = [];
     for (let r = 0; r < rows; r++) {
       const y = horizon - PITCH * (r + 1), up = Math.exp(-(horizon - y) / FALL);
-      if (up < 0.025) break;
+      if (up < 0.03) break;
       for (let c = 0; c < cols; c++) {
         const k = up * across[c];
-        if (k < 0.025) continue;
+        if (k < 0.03) continue;
         const randomness = smooth((-Math.log(k) - 0.3) / 0.9);      // 0 at the edge → 1 far from it
         cells.push({
           x: c * PITCH, y, k, randomness,
           color: k > 0.75 ? HI : k > 0.45 ? LAV : k > 0.2 ? VIOLET : ACCENT,
           phase: hash(c, r, 11), rate: 0.5 + 1.6 * hash(c, r, 12),
           ordered: (bayer[(r & 3) * 4 + (c & 3)] + 0.5) / 16,
-          spark: hash(c, r, 13) < 0.3, sparkColor: hash(c, r, 14) > 0.5 ? HI : LAV, c, r,
+          spark: k > 0.08 && hash(c, r, 13) < 0.3, sparkColor: hash(c, r, 14) > 0.5 ? HI : LAV, c, r,
         });
       }
     }
   }
-  const acrossAt = x => { const d = (x - w / 2) / span; return Math.abs(d) >= 1 ? 0 : (1 - d * d) ** 1.5; };
+
 
   function drawDither(t) {
     for (const p of cells) {
@@ -812,9 +815,9 @@
 
     // Embers rising off the edge.
     if (!still) {
-      if (embers.length < 50 && Math.random() < 0.9) {
+      if (embers.length < 40 && Math.random() < 0.7) {
         const x = w / 2 + (Math.random() * 2 - 1) * span * 0.8;
-        if (Math.random() < acrossAt(x)) embers.push({ x, y: horizon - 2, vy: 14 + Math.random() * 36, vx: (Math.random() - 0.5) * 10, life: 0, max: 1.5 + Math.random() * 2 });
+        if (Math.random() < acrossAt(x)) embers.push({ x, y: horizon - 2, vy: 10 + Math.random() * 22, vx: (Math.random() - 0.5) * 8, life: 0, max: 1 + Math.random() * 1.6 });
       }
       for (let i = embers.length - 1; i >= 0; i--) {
         const e = embers[i];
