@@ -184,9 +184,10 @@
   }
   .outro-card:hover::after { opacity: 1; }
   .outro-bg { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+  /* Clear in the middle where the icon, heading and button are; the grid shows towards the sides. */
   .outro-bg .pixel-field { inset: 0; width: 100%; height: 100%;
-    -webkit-mask: radial-gradient(ellipse 60% 75% at 50% 50%, rgba(0,0,0,0.3) 0%, #000 50%, transparent 85%);
-            mask: radial-gradient(ellipse 60% 75% at 50% 50%, rgba(0,0,0,0.3) 0%, #000 50%, transparent 85%); }
+    -webkit-mask: radial-gradient(ellipse 50% 70% at 50% 50%, transparent 55%, #000 85%);
+            mask: radial-gradient(ellipse 50% 70% at 50% 50%, transparent 55%, #000 85%); }
   .outro-bg .glow { position: absolute; width: 520px; height: 320px; border-radius: 50%; filter: blur(70px); opacity: 0.55; }
   .outro-bg .glow.a { left: 50%; bottom: -200px; margin-left: -420px; background: #6d4bff; }
   .outro-bg .glow.b { left: 50%; bottom: -220px; margin-left: -100px; background: #b07cff; opacity: 0.4; }
@@ -748,7 +749,7 @@
     const gutters = document.createElement("div");
     gutters.className = "gutters"; gutters.setAttribute("aria-hidden", "true");
     const h = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
-    for (let i = 0, top = 11; top < 94; i++, top += 7 + h(i, 3) * 5) {
+    for (let i = 0, top = 11; top < 86; i++, top += 7 + h(i, 3) * 5) {   // none beside the closing card
       const c = document.createElement("canvas");
       c.className = `pixel-field side-field ${(i % 2 === 0) !== (h(i, 1) < 0.25) ? "left" : "right"}`;   // mostly alternating
       c.style.top = `${(top + (h(i, 2) - 0.5) * 3).toFixed(1)}%`;
