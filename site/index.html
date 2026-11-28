@@ -238,14 +238,11 @@
 
   /* Bento: 6 columns. Backgrounds is the big tile; export and copy stack beside it; timeline and
      camera share a row; three small tiles finish it. */
-  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
-  .tile { display: flex; flex-direction: column; grid-column: span 2; min-height: 200px; }
-  .tile-bg { grid-column: span 4; }
-  .tile-timeline, .tile-trio { grid-column: span 4; }
-  /* Private, updates, free: three small features side by side in one tile. */
-  .tile-trio { flex-direction: row; gap: 28px; align-items: center; }
-  .tile-trio .mini { flex: 1; }
-  .tile-copy { justify-content: center; }
+  .bento { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+  .tile { display: flex; flex-direction: column; grid-column: span 4; min-height: 200px; }
+  .tile.small { grid-column: span 3; }
+  .tile-bg { grid-column: span 8; }
+  .tile-timeline { grid-column: span 8; }
   .tile-text p { max-width: 460px; }
   /* Media tiles: the visual sits in its own rounded inset panel at the top, the text below it. */
   .tile.media { padding: 8px; }
@@ -331,8 +328,8 @@
 
   @media (max-width: 860px) {
     .bento { grid-template-columns: repeat(2, 1fr); }
-    .tile { grid-column: span 1; }
-    .tile-bg, .tile-timeline, .tile-trio { grid-column: span 2; }
+    .tile, .tile.small { grid-column: span 1; }
+    .tile-bg, .tile-timeline { grid-column: span 2; }
     .rows { gap: 40px; }
     .row { position: static; }
   }
@@ -341,8 +338,7 @@
     nav { gap: 14px; }
     nav .hide-sm { display: none; }
     .bento { grid-template-columns: 1fr; }
-    .tile, .tile-bg, .tile-timeline, .tile-trio { grid-column: span 1; }
-    .tile-trio { flex-direction: column; align-items: stretch; gap: 22px; }
+    .tile, .tile.small, .tile-bg, .tile-timeline { grid-column: span 1; }
     .tile-cam .well { min-height: 0; aspect-ratio: 4 / 3; }
     .steps li { padding-left: 58px; }
     .steps li::before { left: 16px; }
@@ -479,30 +475,28 @@
           </div>
         </div>
 
-        <div class="card tile tile-copy">
+        <div class="card tile small tile-copy">
           <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg></div>
           <h3>Or just copy it</h3>
           <p>Copy the video to the clipboard and paste it straight into Slack, Mail or Notes.</p>
         </div>
 
-        <div class="card tile tile-trio">
-          <div class="mini">
+        <div class="card tile small">
           <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
           <h3>Private by design</h3>
           <p>Everything stays on your Mac. No account, no uploads, no tracking.</p>
-          </div>
+        </div>
 
-          <div class="mini">
+        <div class="card tile small">
           <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></div>
           <h3>Updates itself</h3>
           <p>A notice when a new version is out, installed with one click.</p>
-          </div>
+        </div>
 
-          <div class="mini">
+        <div class="card tile small">
           <div class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg></div>
           <h3>Free and open source</h3>
           <p>No trial, no watermark. The code is on <a href="https://github.com/5paceb0i/glide-app">GitHub</a>.</p>
-          </div>
         </div>
 
       </div>
