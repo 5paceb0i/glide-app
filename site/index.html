@@ -127,19 +127,79 @@
   .eyebrow { display: block; margin-bottom: 8px; color: var(--violet); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 
 
-  /* Final call to action, in a card with a soft violet glow rising from the bottom. */
+  /* Final call to action: a dark card with a light that runs around its border, a dot grid and
+     two slow violet glows behind, a spotlight that follows the pointer, and feature chips
+     floating at the corners. */
+  @property --spin { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
   .outro-card {
-    position: relative; overflow: hidden; text-align: center;
-    padding: 56px 24px 52px; border-radius: 24px;
-    background:
-      radial-gradient(80% 70% at 50% 120%, rgba(124, 92, 255, 0.32), transparent 70%),
-      linear-gradient(to bottom, var(--raised), var(--surface));
-    border: 1px solid rgba(167, 114, 255, 0.22);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 30px 80px rgba(0, 0, 0, 0.35);
+    position: relative; isolation: isolate; overflow: hidden; text-align: center;
+    padding: 80px 24px 72px; border-radius: 28px;
+    background: linear-gradient(180deg, #15131f, #0e0d15);
+    box-shadow: 0 40px 100px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
   }
-  .outro-card img { width: 72px; height: 72px; margin-bottom: 14px; filter: drop-shadow(0 12px 28px rgba(124, 92, 255, 0.4)); }
-  .outro-card .sub { margin-bottom: 0; }
-  .outro-card .cta { margin: 26px 0 0; }
+  .outro-card::before {          /* the travelling border light */
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; z-index: 2; pointer-events: none;
+    background: conic-gradient(from var(--spin), transparent 0 62%, rgba(167, 114, 255, 0.9) 75%, #fff 80%, rgba(167, 114, 255, 0.9) 85%, transparent 95%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .motion .outro-card::before { animation: spin 7s linear infinite; }
+  @keyframes spin { to { --spin: 360deg; } }
+  .outro-card::after {           /* pointer spotlight */
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.3s ease;
+    background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(167, 114, 255, 0.14), transparent 70%);
+  }
+  .outro-card:hover::after { opacity: 1; }
+  .outro-bg { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+  .outro-bg .dots {
+    position: absolute; inset: 0;
+    background: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1.5px) 0 0 / 22px 22px;
+    -webkit-mask: radial-gradient(ellipse 60% 70% at 50% 45%, #000, transparent 75%);
+            mask: radial-gradient(ellipse 60% 70% at 50% 45%, #000, transparent 75%);
+  }
+  .outro-bg .glow { position: absolute; width: 520px; height: 320px; border-radius: 50%; filter: blur(70px); opacity: 0.55; }
+  .outro-bg .glow.a { left: 50%; bottom: -200px; margin-left: -420px; background: #6d4bff; }
+  .outro-bg .glow.b { left: 50%; bottom: -220px; margin-left: -100px; background: #b07cff; opacity: 0.4; }
+  .motion .outro-bg .glow.a { animation: glowA 12s ease-in-out infinite alternate; }
+  .motion .outro-bg .glow.b { animation: glowB 10s ease-in-out infinite alternate; }
+  @keyframes glowA { to { transform: translate(140px, -30px) scale(1.1); } }
+  @keyframes glowB { to { transform: translate(-160px, -20px) scale(0.9); } }
+
+  .outro-icon { position: relative; display: inline-block; margin-bottom: 18px; }
+  .outro-icon img { display: block; width: 84px; height: 84px; filter: drop-shadow(0 14px 32px rgba(124, 92, 255, 0.5)); }
+  .outro-icon::before {          /* soft ring that pulses outward */
+    content: ""; position: absolute; inset: 9px; border-radius: 22px; border: 1px solid rgba(167, 114, 255, 0.5); opacity: 0;
+  }
+  .motion .outro-icon::before { animation: ring 3.2s ease-out infinite; }
+  @keyframes ring { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(1.7); opacity: 0; } }
+
+  .outro-card h2 {
+    font-size: clamp(32px, 5vw, 54px); line-height: 1.02; letter-spacing: -0.034em; font-weight: 600; margin: 0 0 14px;
+    background: linear-gradient(180deg, #fff 30%, var(--lavender)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .outro-card .sub { margin-bottom: 0; font-size: 17px; }
+  .outro-card .cta { margin: 30px 0 0; }
+  .outro-card .meta { margin-top: 2px; }
+
+  .chips { list-style: none; margin: 0; padding: 0; }
+  .chips li {
+    position: absolute; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+    font-size: 13.5px; color: var(--text); white-space: nowrap;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  }
+  .chips li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 10px var(--violet); }
+  .chips li:nth-child(1) { left: 7%; top: 22%; transform: rotate(-4deg); }
+  .chips li:nth-child(2) { right: 7%; top: 18%; transform: rotate(3deg); }
+  .chips li:nth-child(3) { left: 10%; bottom: 20%; transform: rotate(3deg); }
+  .chips li:nth-child(4) { right: 9%; bottom: 24%; transform: rotate(-3deg); }
+  .motion .chips li { animation: float 6s ease-in-out infinite; }
+  .motion .chips li:nth-child(2) { animation-delay: -1.5s; }
+  .motion .chips li:nth-child(3) { animation-delay: -3s; }
+  .motion .chips li:nth-child(4) { animation-delay: -4.5s; }
+  @keyframes float { 50% { translate: 0 -8px; } }
+  @media (max-width: 960px) { .chips { display: none; } }
 
   /* Motion. html.motion is set by the script only when reduced motion is off, so without JS
      or with reduced motion everything simply shows. */
@@ -481,15 +541,23 @@
 
     <section class="outro">
       <div class="outro-card">
-      <img src="icon.png" alt="" width="72" height="72">
-      <h2>Record your first one.</h2>
-      <p class="sub">Free, no account, and it updates itself.</p>
-      <div class="cta">
-        <a class="download" href="https://github.com/5paceb0i/glide-app/releases/latest/download/Glide.dmg">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
-          <span>Download for Mac</span>
-        </a>
-      </div>
+        <div class="outro-bg" aria-hidden="true"><div class="dots"></div><div class="glow a"></div><div class="glow b"></div></div>
+        <ul class="chips" aria-hidden="true">
+          <li>Automatic zoom</li>
+          <li>Motion blur</li>
+          <li>4K at 60 fps</li>
+          <li>⌘C to share</li>
+        </ul>
+        <div class="outro-icon"><img src="icon.png" alt="" width="84" height="84"></div>
+        <h2>Record your first one.</h2>
+        <p class="sub">Free, no account, and it updates itself.</p>
+        <div class="cta">
+          <a class="download" href="https://github.com/5paceb0i/glide-app/releases/latest/download/Glide.dmg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+            <span>Download for Mac</span>
+          </a>
+          <span class="meta">macOS 14 Sonoma or later · Apple silicon</span>
+        </div>
       </div>
     </section>
   </main>
@@ -548,7 +616,7 @@
   revealables.forEach(el => reveal.observe(el));
 
   // Pointer light on the feature cards.
-  document.querySelectorAll(".card").forEach(card => card.addEventListener("pointermove", e => {
+  document.querySelectorAll(".card, .outro-card").forEach(card => card.addEventListener("pointermove", e => {
     const r = card.getBoundingClientRect();
     card.style.setProperty("--mx", `${e.clientX - r.left}px`);
     card.style.setProperty("--my", `${e.clientY - r.top}px`);
