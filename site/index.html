@@ -72,8 +72,18 @@
             mask: radial-gradient(ellipse 50% 90% at 50% 35%, transparent var(--clear), #000 var(--full)),
                   linear-gradient(to bottom, #000 55%, transparent 95%);
             mask-composite: intersect; }
-  .section-field { top: 20px; height: 300px; }
-  section#demo, section#features, section#faq { position: relative; isolation: isolate; }
+  /* Patches of the grid in the page's side margins, at random heights (added by the script).
+     Positioned from the content column's edges so they always sit in the margins; each fades out
+     at its edges and slowly fades in and out as a whole. Hidden when there's no room for them. */
+  body { position: relative; }
+  .gutters { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+  .side-field { width: 360px; height: 440px;
+    -webkit-mask: radial-gradient(closest-side, #000 25%, transparent); mask: radial-gradient(closest-side, #000 25%, transparent); }
+  .side-field.left { left: calc(50% - 520px - 330px); }
+  .side-field.right { left: calc(50% + 520px - 30px); }
+  .motion .side-field { animation: breathe var(--dur, 11s) ease-in-out var(--delay, 0s) infinite alternate; }
+  @keyframes breathe { from { opacity: 0.25; } to { opacity: 1; } }
+  @media (max-width: 1180px) { .gutters { display: none; } }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
   /* Shimmer: a soft white band slides across the icon every few seconds. Clipped to the icon's
@@ -404,7 +414,6 @@
     </div>
 
     <section id="demo">
-      <canvas class="pixel-field band-field section-field" aria-hidden="true"></canvas>
       <h2>Made entirely in Glide.</h2>
       <p class="sub">Every clip on this page was recorded and edited in Glide. No other video editor involved.</p>
       <div class="rows">
@@ -452,7 +461,6 @@
     </section>
 
     <section id="features">
-      <canvas class="pixel-field band-field section-field" aria-hidden="true"></canvas>
       <h2>Everything else you need.</h2>
       <p class="sub">Frame it, trim it, export it. Every setting stays editable, so you can come back and change anything later.</p>
       <div class="bento">
@@ -538,7 +546,6 @@
     </section>
 
     <section id="faq">
-      <canvas class="pixel-field band-field section-field" aria-hidden="true"></canvas>
       <h2>Questions</h2>
       <div class="faq">
         <details>
@@ -735,6 +742,22 @@
 // pixels are drawn each frame, at 30 fps, and only for fields on screen. Reduced motion: one
 // still frame. Every setting lives in CFG; open the page with ?tune for a panel to adjust them.
 (() => {
+  // Side patches: about one every 9% of the page's height from below the hero down, mostly
+  // alternating sides (now and then two on the same side), nudged up or down a little. Same layout on every visit.
+  {
+    const gutters = document.createElement("div");
+    gutters.className = "gutters"; gutters.setAttribute("aria-hidden", "true");
+    const h = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+    for (let i = 0, top = 11; top < 94; i++, top += 7 + h(i, 3) * 5) {
+      const c = document.createElement("canvas");
+      c.className = `pixel-field side-field ${(i % 2 === 0) !== (h(i, 1) < 0.25) ? "left" : "right"}`;   // mostly alternating
+      c.style.top = `${(top + (h(i, 2) - 0.5) * 3).toFixed(1)}%`;
+      c.style.setProperty("--dur", `${(9 + h(i, 4) * 7).toFixed(1)}s`);
+      c.style.setProperty("--delay", `${(-h(i, 5) * 12).toFixed(1)}s`);
+      gutters.append(c);
+    }
+    document.body.prepend(gutters);
+  }
   const fields = [...document.querySelectorAll(".pixel-field")];
   if (!fields.length) return;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
