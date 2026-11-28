@@ -279,8 +279,21 @@
 
   /* Sections */
   section { padding: 72px 0 8px; }
-  h2 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -0.02em; margin: 0 0 10px; text-align: center; }
-  .sub { text-align: center; color: var(--muted); margin: 0 auto 36px; max-width: 560px; }
+  /* Section headings: same proportions as the hero heading, with a small label above. */
+  h2 {
+    font-size: clamp(32px, 4.8vw, 48px); line-height: 1.04; letter-spacing: -0.034em; font-weight: 600;
+    margin: 0 0 14px; text-align: center;
+    background: linear-gradient(180deg, #fff 35%, #cdbfff); -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .sub { text-align: center; color: var(--muted); margin: 0 auto 40px; max-width: 580px; font-size: 17px;
+    line-height: 1.45; letter-spacing: -0.011em; }
+  .kicker {
+    display: table; margin: 0 auto 16px; padding: 5px 12px 5px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lavender);
+    background: rgba(124, 92, 255, 0.1); border: 1px solid rgba(167, 114, 255, 0.25);
+  }
+  .kicker::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px;
+    border-radius: 50%; background: var(--violet); box-shadow: 0 0 8px var(--violet); }
 
   /* Bento: 6 columns. Backgrounds is the big tile; export and copy stack beside it; timeline and
      camera share a row; three small tiles finish it. */
@@ -433,6 +446,7 @@
 
     <section id="demo">
       <div class="demo-head">
+        <span class="kicker">See it in action</span>
         <h2>Made entirely in Glide.</h2>
         <p class="sub">Every clip on this page was recorded and edited in Glide. No other video editor involved.</p>
       </div>
@@ -481,6 +495,7 @@
     </section>
 
     <section id="features">
+      <span class="kicker">Features</span>
       <h2>Everything else you need.</h2>
       <p class="sub">Frame it, trim it, export it. Every setting stays editable, so you can come back and change anything later.</p>
       <div class="bento">
@@ -553,6 +568,7 @@
     </section>
 
     <section id="install">
+      <span class="kicker">Install</span>
       <h2>Installing Glide</h2>
       <p class="sub">Glide is free and isn't sold through the App Store, so macOS asks you to confirm it the first time you open it. It takes a few seconds.</p>
       <ol class="steps">
@@ -566,6 +582,7 @@
     </section>
 
     <section id="faq">
+      <span class="kicker">FAQ</span>
       <h2>Questions</h2>
       <div class="faq">
         <details>
@@ -659,7 +676,7 @@
   document.documentElement.classList.add("motion");
 
   // Reveal headings, cards and screenshots as they scroll in; siblings in a grid stagger.
-  const revealables = document.querySelectorAll("section > h2, section > .sub, .demo-head > *, .bento .card, .steps li, .faq details, .note, .outro-card");
+  const revealables = document.querySelectorAll("section > .kicker, section > h2, section > .sub, .demo-head > *, .bento .card, .steps li, .faq details, .note, .outro-card");
   revealables.forEach(el => {
     el.classList.add("reveal");
     const sibs = [...el.parentElement.children].filter(c => c.matches(".card, li, details"));
