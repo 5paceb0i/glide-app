@@ -104,6 +104,20 @@
     background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.08);
     box-shadow: 0 30px 90px rgba(124, 92, 255, 0.22), 0 20px 60px rgba(0, 0, 0, 0.5); }
   .hero-video video { border-radius: 16px; }
+  /* The stage behind the hero video, in the same style as the closing card: dark panel, dot
+     grid, two drifting violet glows from below, and a spotlight that follows the pointer. */
+  .hero-stage {
+    position: relative; isolation: isolate; overflow: hidden; margin: 44px auto 0; padding: 40px;
+    border-radius: 28px; background: linear-gradient(180deg, #15131f, #0e0d15);
+    box-shadow: 0 40px 100px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    transform-origin: 50% 0;
+  }
+  .hero-stage::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.3s ease;
+    background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 50%), rgba(167, 114, 255, 0.14), transparent 70%);
+  }
+  .hero-stage:hover::after { opacity: 1; }
+  .hero-stage .hero-video { margin: 0 auto; }
 
   /* Features: full-width clips that stick and pile up on each other as you scroll. */
   .rows { display: grid; gap: 14vh; padding-bottom: 6vh; }
@@ -206,7 +220,6 @@
 
   /* Motion. html.motion is set by the script only when reduced motion is off, so without JS
      or with reduced motion everything simply shows. */
-  .hero-video { transform-origin: 50% 0; }
   .motion .hero > * { animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   .motion .hero > :nth-child(2) { animation-delay: 0.08s; }
   .motion .hero > :nth-child(3) { animation-delay: 0.16s; }
@@ -342,7 +355,8 @@
     .tile-cam .well { min-height: 0; aspect-ratio: 4 / 3; }
     .steps li { padding-left: 58px; }
     .steps li::before { left: 16px; }
-    .hero-video { margin-top: 32px; padding: 4px; border-radius: 14px; }
+    .hero-stage { margin-top: 32px; padding: 12px; border-radius: 18px; }
+    .hero-video { padding: 4px; border-radius: 14px; }
     .hero-video video { border-radius: 10px; }
     .caption { position: static; padding: 16px 18px 18px; background: var(--surface); }
   }
@@ -378,8 +392,11 @@
         <span class="meta" id="download-meta">Free · macOS 14 Sonoma or later · Apple silicon</span>
       </div>
 
-      <div class="frame hero-video">
-        <video src="media/hero.mp4" poster="media/hero.jpg" width="1600" height="900" autoplay muted loop playsinline preload="auto" aria-label="A recording made with Glide: it zooms in on each click and follows the cursor"></video>
+      <div class="hero-stage">
+        <div class="outro-bg" aria-hidden="true"><div class="dots"></div><div class="glow a"></div><div class="glow b"></div></div>
+        <div class="frame hero-video">
+          <video src="media/hero.mp4" poster="media/hero.jpg" width="1600" height="900" autoplay muted loop playsinline preload="auto" aria-label="A recording made with Glide: it zooms in on each click and follows the cursor"></video>
+        </div>
       </div>
     </div>
 
@@ -622,7 +639,7 @@
   revealables.forEach(el => reveal.observe(el));
 
   // Pointer light on the feature cards.
-  document.querySelectorAll(".card, .outro-card").forEach(card => card.addEventListener("pointermove", e => {
+  document.querySelectorAll(".card, .outro-card, .hero-stage").forEach(card => card.addEventListener("pointermove", e => {
     const r = card.getBoundingClientRect();
     card.style.setProperty("--mx", `${e.clientX - r.left}px`);
     card.style.setProperty("--my", `${e.clientY - r.top}px`);
@@ -639,7 +656,7 @@
   }, { rootMargin: "200px 0px" });
   videos.forEach(v => watch.observe(v));
 
-  const heroVideo = document.querySelector(".hero-video");
+  const heroVideo = document.querySelector(".hero-stage");
   const cards = [...document.querySelectorAll(".card-stack")];
   const clamp = x => Math.min(1, Math.max(0, x));
   let queued = false;
