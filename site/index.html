@@ -44,14 +44,7 @@
   .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
 
   /* Header */
-  /* Header sticks to the top; a frosted bar fades in behind it once you scroll. */
-  header { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; padding: 16px 0; }
-  header::before {
-    content: ""; position: absolute; inset: 0 50%; width: 100vw; margin-left: -50vw; z-index: -1; opacity: 0;
-    background: rgba(11, 11, 16, 0.72); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
-    border-bottom: 1px solid var(--border); transition: opacity 0.25s ease;
-  }
-  header.scrolled::before { opacity: 1; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
   .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 600; font-size: 17px; }
   .brand:hover { text-decoration: none; }
   .brand img { width: 28px; height: 28px; }
@@ -60,36 +53,7 @@
   nav a:hover { color: var(--text); text-decoration: none; }
 
   /* Hero */
-  .hero { position: relative; isolation: isolate; text-align: center; padding: 48px 0 24px; }
-  /* Full-width backdrop: a light beam from the top, a dot grid, and two drifting violet glows. */
-  .hero-bg { position: absolute; z-index: -1; left: 50%; top: -140px; width: 100vw; height: 1000px; transform: translateX(-50%); pointer-events: none; overflow: hidden; }
-  .hero-bg .beam {
-    position: absolute; left: 50%; top: 0; width: 1100px; height: 760px; transform: translateX(-50%);
-    background: conic-gradient(from 180deg at 50% 0%, transparent 152deg, rgba(167, 114, 255, 0.22) 172deg, rgba(212, 198, 255, 0.28) 180deg, rgba(167, 114, 255, 0.22) 188deg, transparent 208deg);
-    -webkit-mask: linear-gradient(to bottom, #000 20%, transparent 85%); mask: linear-gradient(to bottom, #000 20%, transparent 85%);
-    filter: blur(8px);
-  }
-  .hero-bg .dots {
-    position: absolute; inset: 0;
-    background: radial-gradient(rgba(255, 255, 255, 0.11) 1px, transparent 1.5px) 0 0 / 24px 24px;
-    -webkit-mask: radial-gradient(ellipse 50% 45% at 50% 30%, #000 20%, transparent 80%); mask: radial-gradient(ellipse 50% 45% at 50% 30%, #000 20%, transparent 80%);
-  }
-  .hero-bg .glow { position: absolute; width: 560px; height: 360px; border-radius: 50%; filter: blur(90px); }
-  .hero-bg .glow.a { left: 50%; top: 220px; margin-left: -520px; background: rgba(109, 75, 255, 0.35); }
-  .hero-bg .glow.b { left: 50%; top: 300px; margin-left: -40px; background: rgba(176, 124, 255, 0.25); }
-  .motion .hero-bg .glow.a { animation: glowA 14s ease-in-out infinite alternate; }
-  .motion .hero-bg .glow.b { animation: glowB 11s ease-in-out infinite alternate; }
-
-  /* Pill above the heading. */
-  .badge {
-    display: inline-flex; align-items: center; gap: 8px; margin-top: 26px; padding: 6px 10px 6px 12px; border-radius: 999px;
-    font-size: 13.5px; color: var(--text); background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(167, 114, 255, 0.3);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 24px rgba(124, 92, 255, 0.15); transition: border-color 0.2s ease, background 0.2s ease;
-  }
-  .badge:hover { text-decoration: none; border-color: rgba(167, 114, 255, 0.6); background: rgba(124, 92, 255, 0.1); }
-  .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #7cf0b4; box-shadow: 0 0 10px #7cf0b4; }
-  .badge svg { width: 14px; height: 14px; color: var(--muted); transition: transform 0.2s ease; }
-  .badge:hover svg { transform: translateX(2px); }
+  .hero { text-align: center; padding: 56px 0 24px; }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
   /* Shimmer: a soft white band slides across the icon every few seconds. Clipped to the icon's
@@ -106,8 +70,7 @@
     18%, 100% { transform: rotate(45deg) translateX(100px); }
   }
   h1 {
-    margin: 18px auto 16px; max-width: 900px;
-    background: linear-gradient(180deg, #fff 40%, #cfc4ff); -webkit-background-clip: text; background-clip: text; color: transparent;
+    margin: 22px auto 14px; max-width: 900px;
     /* Line height equal to the size, -0.034em tracking (-3.4 px at 100 px), weight 600. */
     font-size: clamp(34px, 6vw, 58px); line-height: 1; letter-spacing: -0.034em; font-weight: 600;
   }
@@ -116,24 +79,7 @@
   .lede { margin: 0 auto; max-width: 720px; color: var(--muted); font-size: clamp(16px, 2.2vw, 19px);
     line-height: 1.333; letter-spacing: -0.012em; font-weight: 500; }
 
-  .cta { margin: 32px 0 10px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; }
-  .cta .meta { flex-basis: 100%; }
-  .download { position: relative; overflow: hidden; }
-  .download::after {             /* light sweeping across the button now and then */
-    content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 60%;
-    background: linear-gradient(100deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
-    transform: translateX(-120%) skewX(-20deg);
-  }
-  .motion .download::after { animation: btnShine 5s ease-in-out 2s infinite; }
-  @keyframes btnShine { 0% { transform: translateX(-120%) skewX(-20deg); } 20%, 100% { transform: translateX(260%) skewX(-20deg); } }
-  .ghost {
-    display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 12px;
-    color: var(--text); font-weight: 600; font-size: 17px;
-    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12);
-    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background 0.15s ease, border-color 0.15s ease;
-  }
-  .ghost:hover { text-decoration: none; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.22); }
-  .ghost svg { width: 18px; height: 18px; }
+  .cta { margin: 32px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .download {
     display: inline-flex; align-items: center; gap: 10px;
     padding: 14px 26px; border-radius: 12px;
@@ -154,17 +100,7 @@
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
   }
   .frame video, .frame img { display: block; width: 100%; height: auto; }
-  .hero-video { margin: 52px auto 0; max-width: 980px; padding: 6px; border-radius: 22px;
-    background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 30px 120px rgba(124, 92, 255, 0.28), 0 20px 60px rgba(0, 0, 0, 0.5); }
-  .hero-video video { border-radius: 16px; }
-  .hero-video::before {
-    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; z-index: 2; pointer-events: none;
-    background: conic-gradient(from var(--spin), transparent 0 62%, rgba(167, 114, 255, 0.9) 75%, #fff 80%, rgba(167, 114, 255, 0.9) 85%, transparent 95%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-            mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  }
-  .motion .hero-video::before { animation: spin 9s linear infinite; }
+  .hero-video { margin: 44px auto 0; max-width: 980px; box-shadow: 0 30px 90px rgba(124, 92, 255, 0.22), 0 20px 60px rgba(0, 0, 0, 0.5); }
 
   /* Features: full-width clips that stick and pile up on each other as you scroll. */
   .rows { display: grid; gap: 14vh; padding-bottom: 6vh; }
@@ -268,14 +204,11 @@
   /* Motion. html.motion is set by the script only when reduced motion is off, so without JS
      or with reduced motion everything simply shows. */
   .hero-video { transform-origin: 50% 0; }
-  .motion .hero > :not(.hero-bg) { animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
-  .motion .hero > .hero-bg { animation: fadeIn 1.6s ease backwards; }
-  @keyframes fadeIn { from { opacity: 0; } }
-  .motion .hero > :nth-child(3) { animation-delay: 0.08s; }
-  .motion .hero > :nth-child(4) { animation-delay: 0.16s; }
-  .motion .hero > :nth-child(5) { animation-delay: 0.24s; }
-  .motion .hero > :nth-child(6) { animation-delay: 0.32s; }
-  .motion .hero > :nth-child(7) { animation-delay: 0.44s; animation-duration: 1.2s; }
+  .motion .hero > * { animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .motion .hero > :nth-child(2) { animation-delay: 0.08s; }
+  .motion .hero > :nth-child(3) { animation-delay: 0.16s; }
+  .motion .hero > :nth-child(4) { animation-delay: 0.24s; }
+  .motion .hero > :nth-child(5) { animation-delay: 0.36s; animation-duration: 1.2s; }
   @keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } }
 
   .motion .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--d, 0s); }
@@ -404,9 +337,7 @@
     .tile-bg .tile-shot, .tile-cam .tile-shot { flex: none; height: auto; min-height: 0; }
     .steps li { padding-left: 58px; }
     .steps li::before { left: 16px; }
-    .hero-video { margin-top: 36px; padding: 4px; border-radius: 14px; }
-    .hero-video video { border-radius: 10px; }
-    .download, .ghost { font-size: 16px; padding: 13px 20px; }
+    .hero-video { margin-top: 32px; border-radius: 12px; }
     .caption { position: static; padding: 16px 18px 18px; background: var(--surface); }
   }
 </style>
@@ -426,12 +357,10 @@
 
   <main>
     <div class="hero">
-      <div class="hero-bg" aria-hidden="true"><div class="beam"></div><div class="dots"></div><div class="glow a"></div><div class="glow b"></div></div>
       <div class="icon-wrap">
         <img class="icon" src="icon.png" alt="Glide app icon" width="112" height="112">
         <span class="shine" aria-hidden="true"></span>
       </div>
-      <a class="badge" id="badge" href="https://github.com/5paceb0i/glide-app/releases/latest"><span class="dot"></span><span id="badge-text">Free and open source</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
       <h1>Screen recordings that look <em>edited</em>, straight away.</h1>
       <p class="lede">A free Mac screen recorder that zooms, smooths and polishes as you record.</p>
 
@@ -440,11 +369,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
           <span>Download for Mac</span>
         </a>
-        <a class="ghost" href="https://github.com/5paceb0i/glide-app">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
-          <span>View on GitHub</span>
-        </a>
-        <span class="meta" id="download-meta">macOS 14 Sonoma or later · Apple silicon</span>
+        <span class="meta" id="download-meta">Free · macOS 14 Sonoma or later · Apple silicon</span>
       </div>
 
       <div class="frame hero-video">
@@ -659,7 +584,6 @@
     if (version) {
       const meta = document.getElementById("download-meta");
       meta.textContent = `Version ${version} · ` + meta.textContent;
-      document.getElementById("badge-text").textContent = `Glide ${version} is out · free and open source`;
     }
   } catch (_) { /* keep the fallback link */ }
 })();
@@ -744,8 +668,6 @@
     }
   }
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
-  const header = document.querySelector("header");
-  window.addEventListener("scroll", () => header.classList.toggle("scrolled", window.scrollY > 8), { passive: true });
   window.addEventListener("scroll", queue, { passive: true });
   window.addEventListener("resize", queue);
   update();
