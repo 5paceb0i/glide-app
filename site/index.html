@@ -49,9 +49,9 @@
   .hero { text-align: center; padding: 56px 0 24px; }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
-  /* Aurora: peaks of light rising out of the icon's bottom-right corner. Drawn by the script. */
+  /* Light trail out of the icon's bottom-right corner, in the style of the trail inside the icon. */
   .aurora { position: absolute; left: 50%; top: 50%; width: 240px; height: 240px; transform: translate(-50%, -50%);
-    pointer-events: none; filter: blur(0.7px); }
+    pointer-events: none; filter: blur(0.5px); }
   h1 {
     margin: 22px auto 14px; max-width: 900px;
     font-size: clamp(34px, 6vw, 58px); line-height: 1.06; letter-spacing: -0.025em; font-weight: 700;
@@ -123,8 +123,6 @@
   .motion .hero > :nth-child(4) { animation-delay: 0.24s; }
   .motion .hero > :nth-child(5) { animation-delay: 0.36s; animation-duration: 1.2s; }
   @keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } }
-  .motion .hero .icon { animation-name: bob; animation-duration: 6s; animation-delay: 1s; animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
-  @keyframes bob { 50% { transform: translateY(-6px); } }
 
   .motion .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--d, 0s); }
   .motion .reveal.in { opacity: 1; transform: none; }
@@ -526,11 +524,11 @@
 })();
 
 
-// Aurora behind the icon: a glowing hem around its bottom-right corner with peaks of light
-// rising out of it, all pointing the same way (down and to the right). Each peak has a fixed
-// place, its own height and width, and slowly grows and shrinks on its own 5–8 s cycle.
-// Whitish violet at the icon's edge, fading through violet to nothing at the tips.
-// Still frame with reduced motion; paused while off screen.
+// Light trail behind the icon: the diagonal trail drawn inside the icon, carried on out of its
+// bottom-right corner. A wedge with one sharp bright edge (at the same 45° line as the icon's
+// trail) fading softly to the other side, and fading out along its length. It breathes slowly
+// and a soft glint runs outward along it every 5 s. Still frame with reduced motion; paused
+// while off screen. Prototyped and checked against the icon offline before going in.
 (() => {
   const canvas = document.querySelector(".aurora");
   if (!canvas) return;
@@ -539,25 +537,20 @@
   let w = 0, h = 0, running = false, raf = 0;
 
   // The icon's visible shape (its image has transparent padding): a 90 px rounded square.
-  const HALF = 45, R = 22, SPAN = 50;
+  const HALF = 45, R = 22, D = Math.SQRT1_2;
+  const EDGE = -9.9, WIDTH = 28, LEN = 72, STEP = 0.5;   // sharp edge offset, wedge width, tail length (px)
   const inside = (x, y) => {
     const ax = Math.abs(x), ay = Math.abs(y);
     if (ax > HALF || ay > HALF) return false;
     if (ax > HALF - R && ay > HALF - R) return (ax - HALF + R) ** 2 + (ay - HALF + R) ** 2 <= R * R;
     return true;
   };
-  // Distance from the centre line to the icon's outline, along the rays, for every ray.
-  const D = Math.SQRT1_2, edges = [];
-  for (let s = -SPAN; s <= SPAN; s++) {
+  const strips = [];                                       // per strip across the wedge: where the icon ends
+  for (let s = EDGE; s <= EDGE + WIDTH; s += STEP) {
     let l = 0;
     while (inside(-s * D + l * D, s * D + l * D)) l += 0.25;
-    edges.push(l);
+    strips.push([s, l]);
   }
-  // Peaks: [position along the corner, height px, half width, cycle s, phase].
-  const PEAKS = [[-50, 8, 7, 5.2, 0.3], [-41, 14, 6, 6.8, 2.1], [-33, 9, 5, 4.6, 4.0], [-25, 22, 8, 7.4, 1.2],
-                 [-16, 13, 5, 5.9, 5.6], [-8, 30, 9, 6.0, 5.1], [0, 18, 6, 5.4, 3.3], [8, 36, 10, 7.8, 0.8],
-                 [17, 15, 6, 4.9, 4.4], [25, 25, 8, 6.3, 2.7], [33, 11, 5, 5.6, 1.9], [41, 17, 7, 7.1, 3.8],
-                 [50, 8, 6, 6.6, 0.6]];
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -570,28 +563,25 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.translate(w / 2, h / 2);
-    ctx.rotate(Math.PI / 4);                     // +x now points down-right, along the rays
-    for (let i = 0, s = -SPAN; s <= SPAN; s++, i++) {
-      const u = (s + SPAN) / (2 * SPAN), q = s * 52 / SPAN;
-      let peak = 0;
-      for (const [c, height, width, period, phase] of PEAKS) {
-        const k = 1 - Math.abs(q - c) / width;
-        if (k <= 0) continue;
-        const grow = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(2 * Math.PI * t / period + phase));
-        peak = Math.max(peak, height * grow * k ** 2.2);
+    ctx.rotate(Math.PI / 4);                               // +x points down-right, along the trail
+    const breathe = 0.88 + 0.12 * Math.sin(2 * Math.PI * t / 6);
+    const glow = 0.9 + 0.1 * Math.sin(2 * Math.PI * t / 6 + 1);
+    const glint = ((t / 5) % 1) * 1.3 - 0.15;              // where the glint is along the tail (0..1)
+    for (const [s, edge] of strips) {
+      const k = s - EDGE;                                  // 0 on the sharp edge
+      const across = Math.min(1, k / 1.2) * Math.exp(-k / 10);
+      const len = LEN * (1 - k / WIDTH) ** 0.7 * breathe + 6;
+      const m = Math.min(1, k / WIDTH);
+      const [r, g, b] = [236 - 80 * m, 228 - 110 * m, 255];
+      const start = edge - 6;
+      const grad = ctx.createLinearGradient(start, 0, start + len, 0);
+      for (let i = 0; i <= 8; i++) {
+        const f = i / 8;
+        const a = 0.6 * across * (1 - f) ** 1.6 * (1 + 0.5 * Math.exp(-(((f - glint) / 0.12) ** 2))) * glow;
+        grad.addColorStop(f, `rgba(${r | 0}, ${g | 0}, ${b}, ${a.toFixed(3)})`);
       }
-      const streaks = 0.78 + 0.22 * Math.sin(s * 2.3) * Math.sin(s * 0.9 + 1.3);
-      const length = (5 + peak * streaks) * Math.sin(Math.PI * u) ** 1.2;
-      const base = edges[i] - 6, tip = edges[i] + length;
-      const A = 0.6 * (0.5 + 0.5 * Math.sin(Math.PI * u));
-      const g = ctx.createLinearGradient(base, 0, tip, 0);
-      g.addColorStop(0, `rgba(236, 228, 255, ${A})`);
-      g.addColorStop(0.4, `rgba(236, 228, 255, ${A * 0.63})`);
-      g.addColorStop(0.65, `rgba(193, 169, 255, ${A * 0.39})`);
-      g.addColorStop(0.9, `rgba(150, 110, 255, ${A * 0.13})`);
-      g.addColorStop(1, "rgba(150, 110, 255, 0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(base, s, tip - base, 1.05);
+      ctx.fillStyle = grad;
+      ctx.fillRect(start, s, len, STEP + 0.05);
     }
     if (running) raf = requestAnimationFrame(draw);
   }
