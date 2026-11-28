@@ -53,7 +53,11 @@
   nav a:hover { color: var(--text); text-decoration: none; }
 
   /* Hero */
-  .hero { text-align: center; padding: 56px 0 24px; }
+  .hero { position: relative; isolation: isolate; text-align: center; padding: 56px 0 24px; }
+  /* The export bar's look as a horizon behind the top of the hero video: dithered violet light,
+     dense and bright at a glowing edge and thinning upward, with embers rising. Drawn by the
+     script, which also places it so the edge sits on the video's top. */
+  .hero-dither { position: absolute; z-index: -1; left: 50%; width: 100vw; height: 480px; margin-left: -50vw; pointer-events: none; }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
   /* Shimmer: a soft white band slides across the icon every few seconds. Clipped to the icon's
@@ -211,7 +215,9 @@
   .motion .hero > :nth-child(2) { animation-delay: 0.08s; }
   .motion .hero > :nth-child(3) { animation-delay: 0.16s; }
   .motion .hero > :nth-child(4) { animation-delay: 0.24s; }
-  .motion .hero > :nth-child(5) { animation-delay: 0.36s; animation-duration: 1.2s; }
+  .motion .hero > .hero-dither { animation: fadeIn 2s ease 0.5s backwards; }
+  @keyframes fadeIn { from { opacity: 0; } }
+  .motion .hero > :nth-child(6) { animation-delay: 0.36s; animation-duration: 1.2s; }
   @keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } }
 
   .motion .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--d, 0s); }
@@ -378,6 +384,7 @@
         <span class="meta" id="download-meta">Free · macOS 14 Sonoma or later · Apple silicon</span>
       </div>
 
+      <canvas class="hero-dither" aria-hidden="true"></canvas>
       <div class="frame hero-video">
         <video src="media/hero.mp4" poster="media/hero.jpg" width="1600" height="900" autoplay muted loop playsinline preload="auto" aria-label="A recording made with Glide: it zooms in on each click and follows the cursor"></video>
       </div>
@@ -704,6 +711,109 @@
       anim.onfinish = () => { if (!opening) { d.open = false; d.classList.remove("closing"); } anim = null; };
     });
   });
+})();
+
+// Hero horizon in the style of the export progress bar. An ordered (Bayer) dither of violet
+// pixels whose density and brightness fall off upward from a glowing edge on the video's top
+// and towards the sides; the pattern re-dithers a few times a second so it shimmers, embers
+// rise off the edge, and the edge's glow pulses. The dither is drawn into an offscreen layer
+// only when it changes. Still frame with reduced motion; paused while off screen.
+(() => {
+  const canvas = document.querySelector(".hero-dither");
+  const video = document.querySelector(".hero-video");
+  if (!canvas || !video) return;
+  const ctx = canvas.getContext("2d");
+  const layer = document.createElement("canvas"), lctx = layer.getContext("2d");
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const hash = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  const PITCH = 4, DOT = 3, FALL = 120, BELOW = 40;   // fades out (k < 0.025) ~440 px up, inside the canvas
+  let w = 0, h = 0, dpr = 1, horizon = 0, span = 0, slot = -1, running = false, raf = 0, last = 0;
+  const embers = [];
+
+  function layout() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    h = canvas.offsetHeight; w = canvas.offsetWidth;
+    canvas.style.top = `${video.offsetTop - h + BELOW}px`;        // edge sits on the video's top
+    horizon = h - BELOW;
+    span = Math.min(w * 0.45, video.offsetWidth * 0.6);
+    for (const c of [canvas, layer]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    slot = -1;
+  }
+  const across = x => { const d = (x - w / 2) / span; return Math.abs(d) >= 1 ? 0 : (1 - d * d) ** 1.5; };
+
+  function dither(n) {
+    lctx.clearRect(0, 0, w, h);
+    for (let y = horizon - PITCH, r = 0; y > 0; y -= PITCH, r++) {
+      const up = Math.exp(-(horizon - y) / FALL);
+      if (up < 0.025) break;
+      for (let x = 0, c = 0; x < w; x += PITCH, c++) {
+        const k = up * across(x);
+        if (k < 0.025) continue;
+        const ordered = (bayer[(r % 4) * 4 + (c % 4)] + 0.5) / 16;
+        const threshold = ordered * k + hash(c, r, n) * (1 - k);
+        if (threshold < 0.03 + 0.88 * k ** 1.3) {
+          const tone = k + hash(c, r, n + 7) * 0.25;
+          lctx.fillStyle = tone > 0.8 ? "#ffffff" : tone > 0.45 ? "#d4c6ff" : "#a772ff";
+          lctx.globalAlpha = 0.25 + 0.6 * k;
+          lctx.fillRect(x, y, DOT, DOT);
+        } else if (k > 0.05 && hash(c, r, n + 3) > 0.993) {        // sparkles
+          lctx.fillStyle = "#d4c6ff"; lctx.globalAlpha = 0.7;
+          lctx.fillRect(x, y, DOT, DOT);
+        }
+      }
+    }
+    lctx.globalAlpha = 1;
+  }
+
+  function frame(ms) {
+    const t = ms / 1000, dt = Math.min(0.05, last ? t - last : 0); last = t;
+    const n = still ? 0 : Math.floor(t * 6);
+    if (n !== slot) { slot = n; dither(n); }
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(layer, 0, 0, w, h);
+
+    // Glow under the edge, pulsing gently.
+    const pulse = still ? 1 : 0.85 + 0.15 * Math.sin(t * 1.6);
+    ctx.save();
+    ctx.translate(w / 2, horizon); ctx.scale(span, 34);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, `rgba(167, 114, 255, ${0.55 * pulse})`); g.addColorStop(1, "rgba(167, 114, 255, 0)");
+    ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+    // The bright edge itself.
+    const line = ctx.createLinearGradient(w / 2 - span, 0, w / 2 + span, 0);
+    line.addColorStop(0, "rgba(255,255,255,0)"); line.addColorStop(0.5, `rgba(255,255,255,${0.9 * pulse})`); line.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = line; ctx.fillRect(w / 2 - span, horizon - 1, span * 2, 1.5);
+
+    // Embers rising off the edge.
+    if (!still) {
+      if (embers.length < 50 && Math.random() < 0.5) {
+        const x = w / 2 + (Math.random() * 2 - 1) * span * 0.8;
+        if (Math.random() < across(x)) embers.push({ x, y: horizon - 2, vy: 14 + Math.random() * 36, vx: (Math.random() - 0.5) * 10, life: 0, max: 1.5 + Math.random() * 2 });
+      }
+      for (let i = embers.length - 1; i >= 0; i--) {
+        const e = embers[i];
+        e.life += dt; e.y -= e.vy * dt; e.x += e.vx * dt;
+        if (e.life > e.max) { embers.splice(i, 1); continue; }
+        ctx.globalAlpha = 1 - e.life / e.max;
+        ctx.fillStyle = e.life < e.max * 0.3 ? "#ffffff" : "#d4c6ff";
+        ctx.fillRect(Math.round(e.x / 2) * 2, Math.round(e.y / 2) * 2, 2, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (running) raf = requestAnimationFrame(frame);
+  }
+
+  layout();
+  window.addEventListener("resize", () => { layout(); if (!running) frame(performance.now()); });
+  window.addEventListener("load", () => { layout(); if (!running) frame(performance.now()); });
+  if (still) { frame(0); return; }
+  new IntersectionObserver(([e]) => {
+    if (e.isIntersecting && !running) { running = true; last = 0; raf = requestAnimationFrame(frame); }
+    else if (!e.isIntersecting) { running = false; cancelAnimationFrame(raf); }
+  }).observe(canvas);
 })();
 </script>
 </body>
