@@ -176,6 +176,11 @@
     -webkit-mask: linear-gradient(to bottom, transparent, #000 18%); mask: linear-gradient(to bottom, transparent, #000 18%);
   }
   .tile-bg .tile-shot { margin-left: 0; width: calc(100% + 22px); border-top-left-radius: 12px; }
+  /* These fill whatever height their row ends up with (set by the neighbouring tiles), cropping
+     instead of leaving a gap. height: 0 stops them from making the row taller themselves. */
+  .tile-bg .tile-shot, .tile-cam .tile-shot { flex: 1 1 0; height: 0; object-fit: cover; }
+  .tile-bg .tile-shot { min-height: 260px; object-position: 0 0; }
+  .tile-cam .tile-shot { min-height: 170px; object-position: 100% 100%; }
 
   .keys { margin-top: auto; display: flex; align-items: center; gap: 6px; }
   .keys kbd { font-size: 18px; padding: 6px 12px; border-radius: 9px; }
@@ -184,12 +189,18 @@
   /* A miniature of Glide's timeline: the clip, zoom blocks and a moving playhead. */
   .mini-timeline { position: relative; margin-top: auto; padding-top: 14px; }
   .mt-ticks { height: 8px; margin-bottom: 8px; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.18) 0 1px, transparent 1px 8.33%); }
-  .mt-clip { display: flex; justify-content: space-between; align-items: center; height: 26px; padding: 0 10px; border-radius: 6px;
+  .mt-clip { display: flex; justify-content: space-between; align-items: center; height: 32px; padding: 0 10px; border-radius: 6px;
     background: #2f4a8a; border: 1px solid rgba(120, 160, 255, 0.35); font-size: 12px; color: rgba(255,255,255,0.85); }
   .mt-speed { padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.15); font-size: 11px; }
-  .mt-zooms { position: relative; height: 24px; margin-top: 6px; }
+  .mt-zooms { position: relative; height: 28px; margin-top: 8px; }
+  .mt-audio { height: 28px; margin-top: 8px; border-radius: 6px; background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    -webkit-mask: none; position: relative; overflow: hidden; }
+  .mt-audio::before { content: ""; position: absolute; inset: 5px 8px; opacity: 0.55;
+    background: repeating-linear-gradient(90deg, var(--lavender) 0 2px, transparent 2px 5px);
+    -webkit-mask: linear-gradient(90deg, #0003, #000a 10%, #0006 22%, #000f 35%, #0005 48%, #000c 60%, #0004 72%, #000e 85%, #0006);
+            mask: linear-gradient(90deg, #0003, #000a 10%, #0006 22%, #000f 35%, #0005 48%, #000c 60%, #0004 72%, #000e 85%, #0006); }
   .mt-zooms i { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: #6b4fd8; border: 1px solid rgba(190, 170, 255, 0.45);
-    font-style: normal; font-size: 11px; line-height: 22px; padding-left: 7px; color: rgba(255,255,255,0.85); }
+    font-style: normal; font-size: 11px; line-height: 26px; padding-left: 7px; color: rgba(255,255,255,0.85); }
   .mt-head { position: absolute; top: 6px; bottom: -4px; left: 0; width: 2px; border-radius: 1px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.6); }
   .motion .mt-head { animation: playhead 8s linear infinite; }
   @keyframes playhead { from { left: 0; } to { left: calc(100% - 2px); } }
@@ -253,6 +264,7 @@
     nav .hide-sm { display: none; }
     .bento { grid-template-columns: 1fr; }
     .tile, .tile-bg, .tile-timeline { grid-column: span 1; }
+    .tile-bg .tile-shot, .tile-cam .tile-shot { flex: none; height: auto; min-height: 0; }
     .steps li { padding-left: 58px; }
     .steps li::before { left: 16px; }
     .hero-video { margin-top: 32px; border-radius: 12px; }
@@ -380,6 +392,7 @@
             <div class="mt-ticks"></div>
             <div class="mt-clip"><span>Clip</span><span class="mt-speed">2×</span></div>
             <div class="mt-zooms"><i style="left:6%;width:15%">1.5×</i><i style="left:30%;width:12%">1.5×</i><i style="left:52%;width:18%">2×</i><i style="left:78%;width:14%">1.5×</i></div>
+            <div class="mt-audio"></div>
             <div class="mt-head"></div>
           </div>
         </div>
@@ -387,7 +400,7 @@
         <div class="card tile tile-cam">
           <div class="tile-text">
             <h3>Camera and audio</h3>
-            <p>Your webcam in a bubble, system audio and your microphone, each with its own volume.</p>
+            <p>Your webcam in a bubble, plus system audio and your mic.</p>
           </div>
           <video class="tile-shot" data-src="media/camera.mp4" poster="media/camera.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A webcam bubble in the corner of a recording, shrinking when Glide zooms in"></video>
         </div>
