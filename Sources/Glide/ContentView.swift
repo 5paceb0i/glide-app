@@ -326,9 +326,10 @@ private struct RenderProgress: View {
     }
 }
 
-/// Tools above the preview: crop (opens the crop modal) and, when cropped, reset.
+/// Tools above the preview: crop (opens the crop modal) and canvas (the output shape and size).
 private struct CanvasBar: View {
     @EnvironmentObject var model: AppModel
+    @State private var showCanvas = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -337,12 +338,100 @@ private struct CanvasBar: View {
             }
             .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
             .help("Crop the recording")
+            Button { showCanvas.toggle() } label: {
+                Label(canvasTitle, systemImage: "aspectratio")
+            }
+            .buttonStyle(GlideButtonStyle(kind: .secondary, size: .small))
+            .help("Canvas shape and export size")
+            .popover(isPresented: $showCanvas, arrowEdge: .bottom) {
+                CanvasPopover().environmentObject(model)
+            }
         }
+    }
+
+    private var canvasTitle: String {
+        let s = model.settings
+        return "Canvas · \(s.canvasAspect?.id ?? "\(s.outputWidth) × \(s.outputHeight)")"
     }
 
     private var cropTitle: String {
         guard let c = model.edits.crop else { return "Crop" }
         return "Cropped · \(Int(c.width)) × \(Int(c.height))"
+    }
+}
+
+/// Canvas shapes (output aspect ratios) and the export resolution, applied live to the preview.
+private struct CanvasPopover: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                SheetLabel("Canvas")
+                HStack(spacing: 6) {
+                    ForEach(RenderSettings.canvasAspects, id: \.id) { a in
+                        CanvasShapeTile(aspect: a, selected: model.settings.canvasAspect == a) {
+                            model.settings.setCanvas(a)
+                        }
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                SheetLabel("Size")
+                HStack(spacing: 6) {
+                    ForEach(RenderSettings.resolutionTiers, id: \.shortSide) { t in
+                        Chip(title: t.title, selected: model.settings.resolutionShortSide == t.shortSide
+                                && model.settings.canvasAspect != nil) {
+                            model.settings.setResolution(shortSide: t.shortSide)
+                        }
+                    }
+                }
+                Text("\(model.settings.outputWidth) × \(model.settings.outputHeight) px")
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.textMuted)
+                    .contentTransition(.numericText())
+            }
+        }
+        .padding(14)
+        .frame(width: 5 * 64 + 4 * 6 + 28)
+        .focusEffectDisabled()
+    }
+}
+
+/// One canvas shape: a small rectangle of the aspect ratio over its name.
+private struct CanvasShapeTile: View {
+    let aspect: RenderSettings.CanvasAspect
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            withAnimation(Theme.hoverAnimation) { action() }
+        } label: {
+            VStack(spacing: 6) {
+                let box: CGFloat = 26
+                let w = aspect.ratio >= 1 ? box : box * aspect.ratio
+                let h = aspect.ratio >= 1 ? box / aspect.ratio : box
+                RoundedRectangle(cornerRadius: 3)
+                    .strokeBorder(selected ? Theme.accent : Theme.textMuted, lineWidth: 1.5)
+                    .frame(width: w, height: h)
+                    .frame(width: box, height: box)
+                VStack(spacing: 1) {
+                    Text(aspect.id).font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                    Text(aspect.title).font(.system(size: 10)).foregroundStyle(Theme.textMuted)
+                }
+            }
+            .frame(width: 64)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Theme.accentSoft : hovering ? Theme.hover : Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? Theme.accent : Theme.border, lineWidth: selected ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .hoverState($hovering)
+        .pointerCursor()
     }
 }
 
@@ -447,12 +536,10 @@ struct ExportSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
-    private static let sizes: [(id: String, title: String, detail: String, w: Int, h: Int)] = [
-        ("1080p", "1080p", "1920 × 1080", 1920, 1080),
-        ("1440p", "1440p", "2560 × 1440", 2560, 1440),
-        ("4k", "4K", "3840 × 2160", 3840, 2160),
-        ("vertical", "Vertical", "1080 × 1920", 1080, 1920),
-    ]
+
+    private var canvasName: String {
+        model.settings.canvasAspect.map { "\($0.title) \($0.id)" } ?? "Custom"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -471,13 +558,14 @@ struct ExportSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                SheetLabel("Resolution")
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                    ForEach(Self.sizes, id: \.id) { s in
-                        OptionTile(title: s.title, detail: s.detail,
-                                   selected: model.settings.outputWidth == s.w && model.settings.outputHeight == s.h) {
-                            model.settings.outputWidth = s.w
-                            model.settings.outputHeight = s.h
+                SheetLabel("Resolution · \(canvasName) canvas")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(RenderSettings.resolutionTiers, id: \.shortSide) { t in
+                        let o = RenderSettings.outputSize(aspect: model.settings.canvasAspect ?? RenderSettings.canvasAspects[0],
+                                                          shortSide: t.shortSide)
+                        OptionTile(title: t.title, detail: "\(o.width) × \(o.height)",
+                                   selected: model.settings.outputWidth == o.width && model.settings.outputHeight == o.height) {
+                            model.settings.setResolution(shortSide: t.shortSide)
                         }
                     }
                 }

@@ -106,6 +106,57 @@ public struct RenderSettings: Codable, Equatable {
     /// Output size scale relative to 1080p (by the shorter side).
     public var lookScale: Double { Double(min(outputWidth, outputHeight)) / 1080.0 }
 
+    // MARK: Canvas
+
+    /// A canvas shape (output aspect ratio) offered in the editor.
+    public struct CanvasAspect: Equatable {
+        public let id: String
+        public let title: String
+        public let w: Int
+        public let h: Int
+        public var ratio: Double { Double(w) / Double(h) }
+    }
+
+    public static let canvasAspects: [CanvasAspect] = [
+        CanvasAspect(id: "16:9", title: "Wide", w: 16, h: 9),
+        CanvasAspect(id: "9:16", title: "Vertical", w: 9, h: 16),
+        CanvasAspect(id: "1:1", title: "Square", w: 1, h: 1),
+        CanvasAspect(id: "4:3", title: "Standard", w: 4, h: 3),
+        CanvasAspect(id: "4:5", title: "Portrait", w: 4, h: 5),
+    ]
+
+    /// Export resolutions, by the canvas's shorter side (1080p, 1440p, 4K).
+    public static let resolutionTiers: [(title: String, shortSide: Int)] = [("1080p", 1080), ("1440p", 1440), ("4K", 2160)]
+
+    /// Output size for a canvas shape at a resolution tier (both sides even, as encoders want).
+    public static func outputSize(aspect a: CanvasAspect, shortSide: Int) -> (width: Int, height: Int) {
+        func even(_ v: Double) -> Int { max(Int((v / 2).rounded()) * 2, 2) }
+        let s = Double(shortSide)
+        return a.w >= a.h ? (even(s * a.ratio), even(s)) : (even(s), even(s / a.ratio))
+    }
+
+    /// The preset matching the current output size, if any.
+    public var canvasAspect: CanvasAspect? {
+        Self.canvasAspects.first { outputWidth * $0.h == outputHeight * $0.w }
+            ?? Self.canvasAspects.first { abs(Double(outputWidth) / Double(max(outputHeight, 1)) - $0.ratio) < 0.01 }
+    }
+
+    /// The current resolution tier (shorter side), snapped to the nearest preset.
+    public var resolutionShortSide: Int {
+        let s = min(outputWidth, outputHeight)
+        return Self.resolutionTiers.min { abs($0.shortSide - s) < abs($1.shortSide - s) }!.shortSide
+    }
+
+    /// Changes the canvas shape, keeping the resolution tier.
+    public mutating func setCanvas(_ a: CanvasAspect) {
+        (outputWidth, outputHeight) = Self.outputSize(aspect: a, shortSide: resolutionShortSide)
+    }
+
+    /// Changes the resolution tier, keeping the canvas shape (16:9 if it matches no preset).
+    public mutating func setResolution(shortSide: Int) {
+        (outputWidth, outputHeight) = Self.outputSize(aspect: canvasAspect ?? Self.canvasAspects[0], shortSide: shortSide)
+    }
+
     public var effectiveBitrate: Double {
         if bitrateMbps > 0 { return bitrateMbps * 1_000_000 }
         let pixelRate = Double(outputWidth * outputHeight) * fps
