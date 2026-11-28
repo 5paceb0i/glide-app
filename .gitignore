@@ -6,3 +6,9 @@ xcuserdata/
 out/
 *.glide/
 dist/
+
+# Debug symbols and Swift package builds
+*.dSYM
+*.dSYM.zip
+.build/
+.swiftpm/
