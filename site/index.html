@@ -49,10 +49,9 @@
   .hero { text-align: center; padding: 56px 0 24px; }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
-  /* Aurora: parallel rays pointing down and to the right, poking out past the icon's right and
-     bottom edges. Drawn by the script. */
+  /* Aurora: peaks of light rising out of the icon's bottom-right corner. Drawn by the script. */
   .aurora { position: absolute; left: 50%; top: 50%; width: 240px; height: 240px; transform: translate(-50%, -50%);
-    pointer-events: none; filter: blur(1.2px); }
+    pointer-events: none; filter: blur(0.7px); }
   h1 {
     margin: 22px auto 14px; max-width: 900px;
     font-size: clamp(34px, 6vw, 58px); line-height: 1.06; letter-spacing: -0.025em; font-weight: 700;
@@ -527,11 +526,11 @@
 })();
 
 
-// Aurora behind the icon: parallel rays, all pointing down and to the right, that start just
-// inside the icon's edge and poke out past its right and bottom sides. Each spike stays where it
-// is and only grows and shrinks, so the edge ripples without sliding. Whitish violet at the
-// icon's edge, fading to violet and then nothing. Still frame with reduced motion; paused while
-// off screen.
+// Aurora behind the icon: a glowing hem around its bottom-right corner with peaks of light
+// rising out of it, all pointing the same way (down and to the right). Each peak has a fixed
+// place, its own height and width, and slowly grows and shrinks on its own 5–8 s cycle.
+// Whitish violet at the icon's edge, fading through violet to nothing at the tips.
+// Still frame with reduced motion; paused while off screen.
 (() => {
   const canvas = document.querySelector(".aurora");
   if (!canvas) return;
@@ -539,46 +538,61 @@
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let w = 0, h = 0, running = false, raf = 0;
 
+  // The icon's visible shape (its image has transparent padding): a 90 px rounded square.
+  const HALF = 45, R = 22, SPAN = 50;
+  const inside = (x, y) => {
+    const ax = Math.abs(x), ay = Math.abs(y);
+    if (ax > HALF || ay > HALF) return false;
+    if (ax > HALF - R && ay > HALF - R) return (ax - HALF + R) ** 2 + (ay - HALF + R) ** 2 <= R * R;
+    return true;
+  };
+  // Distance from the centre line to the icon's outline, along the rays, for every ray.
+  const D = Math.SQRT1_2, edges = [];
+  for (let s = -SPAN; s <= SPAN; s++) {
+    let l = 0;
+    while (inside(-s * D + l * D, s * D + l * D)) l += 0.25;
+    edges.push(l);
+  }
+  // Peaks: [position along the corner, height px, half width, cycle s, phase].
+  const PEAKS = [[-50, 8, 7, 5.2, 0.3], [-41, 14, 6, 6.8, 2.1], [-33, 9, 5, 4.6, 4.0], [-25, 22, 8, 7.4, 1.2],
+                 [-16, 13, 5, 5.9, 5.6], [-8, 30, 9, 6.0, 5.1], [0, 18, 6, 5.4, 3.3], [8, 36, 10, 7.8, 0.8],
+                 [17, 15, 6, 4.9, 4.4], [25, 25, 8, 6.3, 2.7], [33, 11, 5, 5.6, 1.9], [41, 17, 7, 7.1, 3.8],
+                 [50, 8, 6, 6.6, 0.6]];
+
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     w = canvas.clientWidth; h = canvas.clientHeight;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-  const ridge = (x, k) => Math.pow(1 - Math.abs(Math.sin(x)), k);   // sharp peaks, wide troughs
 
   function draw(ms) {
-    const t = ms / 1000;
-    const dpr = canvas.width / w;
+    const t = ms / 1000, dpr = canvas.width / w;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    // Rotate so +x points down-right: each ray is a horizontal strip at height s, and the icon's
-    // edge along that strip is at x = half·√2 − |s| (the icon seen as a diamond).
     ctx.translate(w / 2, h / 2);
-    ctx.rotate(Math.PI / 4);
-    ctx.globalCompositeOperation = "lighter";
-    const half = 56, span = half * Math.SQRT2, step = 1.6, reach = half * 0.6;
-    for (let sPos = -span; sPos <= span; sPos += step) {
-      const u = (sPos + span) / (2 * span);                                // 0 at the top-right, 1 at the bottom-left
-      const pulse = (w, p) => 0.55 + 0.45 * Math.sin(t * w + p);         // spikes breathe in place
-      const spikes = 0.55 * ridge(u * 11 + 0.4, 5) * pulse(1.3, 0)
-                   + 0.45 * ridge(u * 19 + 2.1, 8) * pulse(1.9, 1.7)
-                   + 0.30 * ridge(u * 5 + 1.2, 3) * pulse(0.8, 3.1);
-      const shimmer = 0.85 + 0.15 * Math.sin(t * 4.2 + sPos * 0.8);
-      const fade = Math.sin(Math.PI * u);
-      const edge = span - Math.abs(sPos);
-      const out = (4 + spikes * reach) * shimmer * (0.35 + 0.65 * fade);
-      const alpha = (0.14 + 0.26 * spikes) * (0.3 + 0.7 * fade);
-      const start = edge - 10, end = edge + out;
-      const g = ctx.createLinearGradient(start, 0, end, 0);
-      g.addColorStop(0, `rgba(236, 228, 255, ${alpha})`);
-      g.addColorStop(0.3, `rgba(214, 198, 255, ${alpha})`);
-      g.addColorStop(0.65, `rgba(160, 120, 255, ${alpha * 0.7})`);
-      g.addColorStop(1, "rgba(124, 92, 255, 0)");
+    ctx.rotate(Math.PI / 4);                     // +x now points down-right, along the rays
+    for (let i = 0, s = -SPAN; s <= SPAN; s++, i++) {
+      const u = (s + SPAN) / (2 * SPAN), q = s * 52 / SPAN;
+      let peak = 0;
+      for (const [c, height, width, period, phase] of PEAKS) {
+        const k = 1 - Math.abs(q - c) / width;
+        if (k <= 0) continue;
+        const grow = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(2 * Math.PI * t / period + phase));
+        peak = Math.max(peak, height * grow * k ** 2.2);
+      }
+      const streaks = 0.78 + 0.22 * Math.sin(s * 2.3) * Math.sin(s * 0.9 + 1.3);
+      const length = (5 + peak * streaks) * Math.sin(Math.PI * u) ** 1.2;
+      const base = edges[i] - 6, tip = edges[i] + length;
+      const A = 0.6 * (0.5 + 0.5 * Math.sin(Math.PI * u));
+      const g = ctx.createLinearGradient(base, 0, tip, 0);
+      g.addColorStop(0, `rgba(236, 228, 255, ${A})`);
+      g.addColorStop(0.4, `rgba(236, 228, 255, ${A * 0.63})`);
+      g.addColorStop(0.65, `rgba(193, 169, 255, ${A * 0.39})`);
+      g.addColorStop(0.9, `rgba(150, 110, 255, ${A * 0.13})`);
+      g.addColorStop(1, "rgba(150, 110, 255, 0)");
       ctx.fillStyle = g;
-      ctx.fillRect(start, sPos, end - start, step * 0.75);
+      ctx.fillRect(base, s, tip - base, 1.05);
     }
-    ctx.globalCompositeOperation = "source-over";
     if (running) raf = requestAnimationFrame(draw);
   }
 
