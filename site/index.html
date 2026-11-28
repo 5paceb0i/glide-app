@@ -704,6 +704,13 @@
     const hp = clamp(1 - (hr.top - vh * 0.25) / (vh * 0.55));
     heroVideo.style.transform = `perspective(1400px) rotateX(${(1 - hp) * 16}deg) scale(${0.94 + hp * 0.06})`;
 
+    // Once the last clip starts scrolling away, the sticky heading goes with it.
+    if (stacking) {
+      const lastRow = cards[cards.length - 1].parentElement;
+      const pinned = parseFloat(getComputedStyle(lastRow).top);
+      head.style.transform = `translateY(${Math.min(0, lastRow.getBoundingClientRect().top - pinned)}px)`;
+    } else head.style.transform = "";
+
     // Each card shrinks and darkens as the next one slides up over it.
     cards.forEach((card, i) => {
       let covered = 0;
