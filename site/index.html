@@ -65,11 +65,11 @@
   }
   /* Hero: the grid lives at the sides and fades out towards the middle, where the text and
      button are (and towards the bottom, behind the video). */
-  .hero-field { top: -90px; height: 640px;
-    -webkit-mask: radial-gradient(ellipse 50% 90% at 50% 35%, transparent 35%, rgba(0,0,0,0.5) 62%, #000 85%),
+  .hero-field { top: -90px; height: 640px; --clear: 35%; --full: 85%;
+    -webkit-mask: radial-gradient(ellipse 50% 90% at 50% 35%, transparent var(--clear), #000 var(--full)),
                   linear-gradient(to bottom, #000 55%, transparent 95%);
     -webkit-mask-composite: source-in;
-            mask: radial-gradient(ellipse 50% 90% at 50% 35%, transparent 35%, rgba(0,0,0,0.5) 62%, #000 85%),
+            mask: radial-gradient(ellipse 50% 90% at 50% 35%, transparent var(--clear), #000 var(--full)),
                   linear-gradient(to bottom, #000 55%, transparent 95%);
             mask-composite: intersect; }
   .section-field { top: 20px; height: 300px; }
@@ -729,66 +729,95 @@
   });
 })();
 
-// Pixel field: square pixels on a grid, almost all dim. About one in fourteen is "live": it
-// slowly glows up (violet, lavender or white, with a soft halo) and fades back out, each on its
-// own clock, so a few are always lit somewhere. The dim grid is drawn once per resize; only the
-// live pixels are drawn each frame, at 30 fps, and only for fields on screen. Reduced motion:
-// one still frame.
+// Pixel field: square pixels on a grid, almost all dim. A fraction are "live": each slowly
+// glows up (in one of the palette colours, with a soft halo) and fades back out on its own
+// clock, so a few are always lit somewhere. The dim grid is drawn once per change; only the live
+// pixels are drawn each frame, at 30 fps, and only for fields on screen. Reduced motion: one
+// still frame. Every setting lives in CFG; open the page with ?tune for a panel to adjust them.
 (() => {
   const fields = [...document.querySelectorAll(".pixel-field")];
   if (!fields.length) return;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const PITCH = 16, CELL = 10, LIVE = 0.07;
-  const COLORS = ["#a772ff", "#c2a8ff", "#d4c6ff", "#ffffff"];
+  const CFG = {
+    cell: 10,            // pixel size, px
+    gap: 6,              // space between pixels, px
+    radius: 0,           // corner rounding of each pixel, px
+    off: 0.012,          // opacity of unlit pixels
+    live: 0.07,          // fraction of pixels that glow
+    speed: 1,            // how fast they glow up and fade
+    sharp: 3,            // higher = shorter glows, longer dark spells
+    bright: 0.9,         // brightest a lit pixel gets
+    halo: 40,            // halo diameter, px
+    haloStrength: 0.6,   // halo opacity at full glow
+    haloColor: "#a772ff",
+    colors: ["#a772ff", "#c2a8ff", "#d4c6ff", "#ffffff"],
+    heroClear: 35,       // hero: % of the way out from the centre that stays clear
+    heroFull: 85,        // hero: % where the grid reaches full strength
+  };
   const hash = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
-  // Soft violet halo, drawn once and stamped behind each lit pixel.
+  const rgb = hex => { const n = parseInt(hex.slice(1), 16); return `${n >> 16}, ${(n >> 8) & 255}, ${n & 255}`; };
+
+  // Soft halo, redrawn when its colour changes and stamped behind each lit pixel.
   const halo = document.createElement("canvas"); halo.width = halo.height = 64;
-  { const g = halo.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    r.addColorStop(0, "rgba(167,114,255,0.9)"); r.addColorStop(0.35, "rgba(167,114,255,0.35)"); r.addColorStop(1, "rgba(167,114,255,0)");
-    g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
+  function paintHalo() {
+    const g = halo.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32), c = rgb(CFG.haloColor);
+    r.addColorStop(0, `rgba(${c},0.9)`); r.addColorStop(0.35, `rgba(${c},0.35)`); r.addColorStop(1, `rgba(${c},0)`);
+    g.clearRect(0, 0, 64, 64); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  }
+  const square = (ctx, x, y) => {
+    if (CFG.radius > 0 && ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x, y, CFG.cell, CFG.cell, CFG.radius); ctx.fill(); }
+    else ctx.fillRect(x, y, CFG.cell, CFG.cell);
+  };
 
   const state = fields.map((canvas, n) => ({ canvas, ctx: canvas.getContext("2d"), base: document.createElement("canvas"), seed: n * 7.31, live: [], w: 0, h: 0, visible: false }));
 
   function layout(f) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), pitch = CFG.cell + CFG.gap;
     f.w = f.canvas.clientWidth; f.h = f.canvas.clientHeight;
     for (const c of [f.canvas, f.base]) { c.width = Math.round(f.w * dpr); c.height = Math.round(f.h * dpr); }
     f.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const b = f.base.getContext("2d"); b.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Centre the grid so it lines up symmetrically.
-    const cols = Math.floor(f.w / PITCH), rows = Math.floor(f.h / PITCH);
-    const ox = (f.w - cols * PITCH + PITCH - CELL) / 2, oy = (f.h - rows * PITCH + PITCH - CELL) / 2;
-    b.fillStyle = "rgba(255,255,255,0.012)";
+    const cols = Math.floor(f.w / pitch), rows = Math.floor(f.h / pitch);
+    const ox = (f.w - cols * pitch + pitch - CFG.cell) / 2, oy = (f.h - rows * pitch + pitch - CFG.cell) / 2;
+    b.fillStyle = `rgba(255,255,255,${CFG.off})`;
     f.live = [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      const x = ox + c * PITCH, y = oy + r * PITCH;
-      b.fillRect(x, y, CELL, CELL);
-      if (hash(c, r, f.seed) < LIVE) f.live.push({
+      const x = ox + c * pitch, y = oy + r * pitch;
+      square(b, x, y);
+      if (hash(c, r, f.seed) < CFG.live) f.live.push({
         x, y, rate: 0.35 + 0.6 * hash(c, r, f.seed + 1), phase: hash(c, r, f.seed + 2) * 6.283,
-        color: COLORS[Math.floor(hash(c, r, f.seed + 3) * COLORS.length)], peak: 0.5 + 0.5 * hash(c, r, f.seed + 4),
+        color: CFG.colors[Math.floor(hash(c, r, f.seed + 3) * CFG.colors.length)], peak: 0.5 + 0.5 * hash(c, r, f.seed + 4),
       });
     }
   }
 
   function draw(f, t) {
-    const { ctx } = f;
+    const { ctx } = f, hs = CFG.halo;
     ctx.clearRect(0, 0, f.w, f.h);
     ctx.drawImage(f.base, 0, 0, f.w, f.h);
     for (const p of f.live) {
       // Mostly off: a sharpened sine, so each pixel spends most of its cycle dark and glows
       // up and down smoothly when its turn comes.
-      const v = Math.max(0, Math.sin(t * p.rate + p.phase)) ** 3 * p.peak;
+      const v = Math.max(0, Math.sin(t * CFG.speed * p.rate + p.phase)) ** CFG.sharp * p.peak;
       if (v < 0.02) continue;
-      ctx.globalAlpha = v * 0.6;
-      ctx.drawImage(halo, p.x + CELL / 2 - 20, p.y + CELL / 2 - 20, 40, 40);
-      ctx.globalAlpha = 0.15 + 0.75 * v;
+      if (hs > 0) {
+        ctx.globalAlpha = v * CFG.haloStrength;
+        ctx.drawImage(halo, p.x + CFG.cell / 2 - hs / 2, p.y + CFG.cell / 2 - hs / 2, hs, hs);
+      }
+      ctx.globalAlpha = Math.min(1, 0.15 + (CFG.bright - 0.15) * v);
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x, p.y, CELL, CELL);
+      square(ctx, p.x, p.y);
     }
     ctx.globalAlpha = 1;
   }
 
-  const relayout = () => { state.forEach(layout); state.forEach(f => draw(f, still ? 2 : performance.now() / 1000)); };
+  const hero = document.querySelector(".hero-field");
+  const applyMask = () => { if (hero) { hero.style.setProperty("--clear", `${CFG.heroClear}%`); hero.style.setProperty("--full", `${CFG.heroFull}%`); } };
+  const now = () => (still ? 2 : performance.now() / 1000);
+  const relayout = () => { paintHalo(); applyMask(); state.forEach(layout); state.forEach(f => draw(f, now())); };
+
+  if (/[?&]tune\b/.test(location.search)) tunePanel(CFG, relayout);
   relayout();
   window.addEventListener("resize", relayout);
   window.addEventListener("load", relayout);
@@ -805,6 +834,55 @@
     lastDraw = ms;
     for (const f of state) if (f.visible) draw(f, ms / 1000);
   })(0);
+
+  // Tuning panel (only with ?tune): sliders and colour pickers for every setting, applied live,
+  // remembered in this browser, and a button that copies the values to send back.
+  function tunePanel(cfg, apply) {
+    const KEY = "glide-pixel-tune";
+    try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (_) {}
+    const defaults = JSON.parse(JSON.stringify(cfg));
+    const sliders = [
+      ["cell", "Pixel size", 2, 40, 1, "px"], ["gap", "Gap", 0, 30, 1, "px"], ["radius", "Corner radius", 0, 20, 0.5, "px"],
+      ["off", "Off pixel opacity", 0, 0.12, 0.001, ""], ["live", "Glowing fraction", 0, 0.4, 0.005, ""],
+      ["speed", "Speed", 0.1, 4, 0.05, "×"], ["sharp", "Glow sharpness", 1, 10, 0.5, ""], ["bright", "Max brightness", 0.15, 1, 0.01, ""],
+      ["halo", "Halo size", 0, 120, 1, "px"], ["haloStrength", "Halo strength", 0, 1, 0.01, ""],
+      ["heroClear", "Hero clear area", 0, 80, 1, "%"], ["heroFull", "Hero full strength at", 10, 100, 1, "%"],
+    ];
+    const panel = document.createElement("div");
+    panel.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9999;width:300px;max-height:calc(100vh - 32px);overflow:auto;padding:14px 14px 12px;border-radius:14px;background:rgba(20,20,28,0.92);border:1px solid rgba(255,255,255,0.12);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font:12.5px/1.3 -apple-system,system-ui,sans-serif;color:#ececf2;box-shadow:0 20px 60px rgba(0,0,0,0.5)";
+    const row = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0";
+    let html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:13px">Pixel grid</b><button data-act="hide" style="all:unset;cursor:pointer;color:#9a9aa8">hide</button></div><div data-body>';
+    for (const [k, label, min, max, step, unit] of sliders)
+      html += `<label style="display:block;margin:8px 0 2px"><span style="display:flex;justify-content:space-between"><span>${label}</span><span data-out="${k}" style="color:#d4c6ff;font-variant-numeric:tabular-nums"></span></span><input type="range" data-k="${k}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" style="width:100%;accent-color:#7c5cff"></label>`;
+    html += `<div style="${row}"><span>Halo colour</span><input type="color" data-color="halo"></div>`;
+    html += `<div style="${row}"><span>Pixel colours</span><span>${cfg.colors.map((_, i) => `<input type="color" data-color="${i}" style="width:30px;height:22px;margin-left:3px">`).join("")}</span></div>`;
+    html += '<div style="display:flex;gap:8px;margin-top:10px"><button data-act="copy" style="flex:1;padding:8px;border-radius:8px;border:0;background:#7c5cff;color:#fff;font-weight:600;cursor:pointer">Copy values</button><button data-act="reset" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:transparent;color:#ececf2;cursor:pointer">Reset</button></div><textarea data-json readonly style="width:100%;margin-top:8px;height:70px;font:11px ui-monospace,Menlo,monospace;background:rgba(0,0,0,0.3);color:#d4c6ff;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:6px;resize:vertical"></textarea></div>';
+    panel.innerHTML = html;
+    document.body.append(panel);
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (_) {} };
+    const json = () => JSON.stringify(cfg, null, 0);
+    function sync() {
+      panel.querySelectorAll("[data-k]").forEach(i => { i.value = cfg[i.dataset.k]; panel.querySelector(`[data-out="${i.dataset.k}"]`).textContent = cfg[i.dataset.k] + i.dataset.unit; });
+      panel.querySelector('[data-color="halo"]').value = cfg.haloColor;
+      cfg.colors.forEach((c, i) => { panel.querySelector(`[data-color="${i}"]`).value = c; });
+      panel.querySelector("[data-json]").value = json();
+    }
+    panel.addEventListener("input", e => {
+      const t = e.target;
+      if (t.dataset.k) cfg[t.dataset.k] = parseFloat(t.value);
+      else if (t.dataset.color === "halo") cfg.haloColor = t.value;
+      else if (t.dataset.color) cfg.colors[+t.dataset.color] = t.value;
+      else return;
+      save(); sync(); apply();
+    });
+    panel.addEventListener("click", e => {
+      const act = e.target.dataset.act;
+      if (act === "hide") { const b = panel.querySelector("[data-body]"); const open = b.style.display !== "none"; b.style.display = open ? "none" : ""; e.target.textContent = open ? "show" : "hide"; }
+      if (act === "reset") { try { localStorage.removeItem(KEY); } catch (_) {} location.reload(); }
+      if (act === "copy") { const v = json(); navigator.clipboard?.writeText(v).then(() => { e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy values"), 1200); }, () => panel.querySelector("[data-json]").select()); }
+    });
+    sync();
+  }
 })();
 </script>
 </body>
