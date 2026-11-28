@@ -100,7 +100,10 @@
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
   }
   .frame video, .frame img { display: block; width: 100%; height: auto; }
-  .hero-video { margin: 44px auto 0; max-width: 980px; box-shadow: 0 30px 90px rgba(124, 92, 255, 0.22), 0 20px 60px rgba(0, 0, 0, 0.5); }
+  .hero-video { margin: 44px auto 0; max-width: 980px; padding: 6px; border-radius: 22px;
+    background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 30px 90px rgba(124, 92, 255, 0.22), 0 20px 60px rgba(0, 0, 0, 0.5); }
+  .hero-video video { border-radius: 16px; }
 
   /* Features: full-width clips that stick and pile up on each other as you scroll. */
   .rows { display: grid; gap: 14vh; padding-bottom: 6vh; }
@@ -337,7 +340,8 @@
     .tile-bg .tile-shot, .tile-cam .tile-shot { flex: none; height: auto; min-height: 0; }
     .steps li { padding-left: 58px; }
     .steps li::before { left: 16px; }
-    .hero-video { margin-top: 32px; border-radius: 12px; }
+    .hero-video { margin-top: 32px; padding: 4px; border-radius: 14px; }
+    .hero-video video { border-radius: 10px; }
     .caption { position: static; padding: 16px 18px 18px; background: var(--surface); }
   }
 </style>
