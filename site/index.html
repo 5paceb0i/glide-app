@@ -807,6 +807,13 @@
     heroClear: 64,       // hero: % of the way out from the centre that stays clear
     heroFull: 74,        // hero: % where the grid reaches full strength
   };
+  // Alternative presets to compare: open the page with ?grid=2 (CFG above is option 1).
+  const PRESETS = {
+    2: { cell: 6, gap: 7, radius: 0, off: 0.012, live: 0.04, speed: 0.85, sharp: 3, bright: 0.44, halo: 21, haloStrength: 0.34,
+         haloColor: "#a772ff", colors: ["#a772ff", "#8d5cff", "#8b61ff", "#ffffff"], heroClear: 28, heroFull: 90 },
+  };
+  const preset = PRESETS[new URLSearchParams(location.search).get("grid")];
+  if (preset) Object.assign(CFG, JSON.parse(JSON.stringify(preset)));
   const hash = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
   const rgb = hex => { const n = parseInt(hex.slice(1), 16); return `${n >> 16}, ${(n >> 8) & 255}, ${n & 255}`; };
 
@@ -892,7 +899,7 @@
   // remembered in this browser, and a button that copies the values to send back.
   function tunePanel(cfg, apply) {
     const KEY = "glide-pixel-tune";
-    try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (_) {}
+    if (!preset) try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (_) {}
     const defaults = JSON.parse(JSON.stringify(cfg));
     const sliders = [
       ["cell", "Pixel size", 2, 40, 1, "px"], ["gap", "Gap", 0, 30, 1, "px"], ["radius", "Corner radius", 0, 20, 0.5, "px"],
