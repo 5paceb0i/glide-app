@@ -260,6 +260,10 @@
      so "bottom" here is the top of the page). */
   .hero-glow .glow.a { bottom: -150px; opacity: 0.62; }
   .hero-glow .glow.b { bottom: -170px; opacity: 0.47; }
+  /* In the hero they gently rise and fall a little instead of drifting sideways. */
+  .motion .hero-glow .glow.a { animation: glowBob 9s ease-in-out infinite alternate; }
+  .motion .hero-glow .glow.b { animation: glowBob 7s ease-in-out -3s infinite alternate; }
+  @keyframes glowBob { from { transform: translateY(-8px); } to { transform: translateY(8px); } }
   .motion .hero > .hero-field { animation: fadeIn 2s ease 0.3s backwards; }
   @keyframes fadeIn { from { opacity: 0; } }
   .motion .hero > :nth-child(6) { animation-delay: 0.36s; animation-duration: 1.2s; }
