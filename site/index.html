@@ -49,17 +49,18 @@
   .hero { text-align: center; padding: 56px 0 24px; }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
-  /* Shimmer: a band of light sweeps across the icon every few seconds, masked to the icon's shape. */
-  .icon-wrap::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
-    background: linear-gradient(115deg, rgba(255, 255, 255, 0) 32%, rgba(255, 255, 255, 0.07) 42%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.07) 58%, rgba(255, 255, 255, 0) 68%) 100% 0 / 250% 100% no-repeat;
-    -webkit-mask: url(icon.png) center / contain no-repeat; mask: url(icon.png) center / contain no-repeat;
+  /* Shimmer: a soft white band slides across the icon every few seconds. Clipped to the icon's
+     visible rounded square (its image has 11 px of transparent padding). */
+  .shine { position: absolute; inset: 11px; border-radius: 22px; overflow: hidden; pointer-events: none; }
+  .shine::before {
+    content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 45%;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0));
+    transform: translateX(-150%) skewX(-20deg);
   }
-  .motion .icon-wrap::after { animation: shine 5s ease-in-out 1.2s infinite; }
+  .motion .shine::before { animation: shine 5s ease-in-out 1.2s infinite; }
   @keyframes shine {
-    0% { background-position-x: 100%; opacity: 1; }
-    18% { background-position-x: 0%; opacity: 1; }
-    19%, 100% { background-position-x: 0%; opacity: 0; }
+    0% { transform: translateX(-150%) skewX(-20deg); }
+    18%, 100% { transform: translateX(330%) skewX(-20deg); }
   }
   h1 {
     margin: 22px auto 14px; max-width: 900px;
@@ -237,6 +238,7 @@
     <div class="hero">
       <div class="icon-wrap">
         <img class="icon" src="icon.png" alt="Glide app icon" width="112" height="112">
+        <span class="shine" aria-hidden="true"></span>
       </div>
       <h1>Screen recordings that look <em>edited</em>, straight away.</h1>
       <p class="lede">A free Mac screen recorder that zooms, smooths and polishes as you record.</p>
