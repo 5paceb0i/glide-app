@@ -52,15 +52,15 @@
   /* Shimmer: a band of light sweeps across the icon every few seconds, masked to the icon's shape. */
   .icon-wrap::after {
     content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
-    background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.5) 50%, transparent 62%) 100% 0 / 250% 100% no-repeat;
+    background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.07) 42%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.07) 58%, transparent 68%) 100% 0 / 250% 100% no-repeat;
     mix-blend-mode: screen;
     -webkit-mask: url(icon.png) center / contain no-repeat; mask: url(icon.png) center / contain no-repeat;
   }
-  .motion .icon-wrap::after { animation: shine 6s ease-in-out 1.2s infinite; }
+  .motion .icon-wrap::after { animation: shine 5s ease-in-out 1.2s infinite; }
   @keyframes shine {
     0% { background-position-x: 100%; opacity: 1; }
-    22% { background-position-x: 0%; opacity: 1; }
-    23%, 100% { background-position-x: 0%; opacity: 0; }
+    18% { background-position-x: 0%; opacity: 1; }
+    19%, 100% { background-position-x: 0%; opacity: 0; }
   }
   h1 {
     margin: 22px auto 14px; max-width: 900px;
