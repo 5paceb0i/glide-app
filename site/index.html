@@ -54,11 +54,18 @@
 
   /* Hero */
   .hero { position: relative; isolation: isolate; text-align: center; padding: 56px 0 24px; }
-  /* The export bar's look as a band along the top of the hero: a glowing edge with dithered
-     violet light falling from it and thinning out, and embers drifting down. Drawn by the script. */
-  .hero-dither { position: absolute; z-index: -1; left: 50%; width: 100vw; height: 160px; margin-left: -50vw; pointer-events: none;
-    -webkit-mask: linear-gradient(to top, #000 55%, transparent); mask: linear-gradient(to top, #000 55%, transparent);
-    transform: rotate(180deg); }   /* drawn as a horizon, turned upside down: the edge along the hero's top, light falling */
+  /* Pixel field: a grid of square pixels, mostly dim, with random ones slowly glowing up and
+     fading. Used as a motif behind the hero, section headings and the closing card. Drawn by the
+     script; each use fades out at its edges and is dimmed behind its text. */
+  .pixel-field { position: absolute; z-index: -1; pointer-events: none; }
+  .band-field {                  /* full-width band behind a heading */
+    left: 50%; width: 100vw; margin-left: -50vw;
+    -webkit-mask: radial-gradient(ellipse 60% 75% at 50% 45%, rgba(0,0,0,0.35) 0%, #000 45%, transparent 85%);
+            mask: radial-gradient(ellipse 60% 75% at 50% 45%, rgba(0,0,0,0.35) 0%, #000 45%, transparent 85%);
+  }
+  .hero-field { top: -90px; height: 640px; }
+  .section-field { top: 20px; height: 300px; }
+  section#demo, section#features, section#faq { position: relative; isolation: isolate; }
   .icon-wrap { position: relative; width: 112px; height: 112px; margin: 0 auto; }
   .hero .icon { position: relative; display: block; width: 112px; height: 112px; filter: drop-shadow(0 18px 40px rgba(124, 92, 255, 0.35)); }
   /* Shimmer: a soft white band slides across the icon every few seconds. Clipped to the icon's
@@ -159,12 +166,9 @@
   }
   .outro-card:hover::after { opacity: 1; }
   .outro-bg { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
-  .outro-bg .dots {
-    position: absolute; inset: 0;
-    background: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1.5px) 0 0 / 22px 22px;
-    -webkit-mask: radial-gradient(ellipse 60% 70% at 50% 45%, #000, transparent 75%);
-            mask: radial-gradient(ellipse 60% 70% at 50% 45%, #000, transparent 75%);
-  }
+  .outro-bg .pixel-field { inset: 0; width: 100%; height: 100%;
+    -webkit-mask: radial-gradient(ellipse 60% 75% at 50% 50%, rgba(0,0,0,0.3) 0%, #000 50%, transparent 85%);
+            mask: radial-gradient(ellipse 60% 75% at 50% 50%, rgba(0,0,0,0.3) 0%, #000 50%, transparent 85%); }
   .outro-bg .glow { position: absolute; width: 520px; height: 320px; border-radius: 50%; filter: blur(70px); opacity: 0.55; }
   .outro-bg .glow.a { left: 50%; bottom: -200px; margin-left: -420px; background: #6d4bff; }
   .outro-bg .glow.b { left: 50%; bottom: -220px; margin-left: -100px; background: #b07cff; opacity: 0.4; }
@@ -216,7 +220,7 @@
   .motion .hero > :nth-child(2) { animation-delay: 0.08s; }
   .motion .hero > :nth-child(3) { animation-delay: 0.16s; }
   .motion .hero > :nth-child(4) { animation-delay: 0.24s; }
-  .motion .hero > .hero-dither { animation: fadeIn 2s ease 0.5s backwards; }
+  .motion .hero > .hero-field { animation: fadeIn 2s ease 0.3s backwards; }
   @keyframes fadeIn { from { opacity: 0; } }
   .motion .hero > :nth-child(6) { animation-delay: 0.36s; animation-duration: 1.2s; }
   @keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } }
@@ -385,13 +389,14 @@
         <span class="meta" id="download-meta">Free · macOS 14 Sonoma or later · Apple silicon</span>
       </div>
 
-      <canvas class="hero-dither" aria-hidden="true"></canvas>
+      <canvas class="pixel-field band-field hero-field" aria-hidden="true"></canvas>
       <div class="frame hero-video">
         <video src="media/hero.mp4" poster="media/hero.jpg" width="1600" height="900" autoplay muted loop playsinline preload="auto" aria-label="A recording made with Glide: it zooms in on each click and follows the cursor"></video>
       </div>
     </div>
 
     <section id="demo">
+      <canvas class="pixel-field band-field section-field" aria-hidden="true"></canvas>
       <h2>Made entirely in Glide.</h2>
       <p class="sub">Every clip on this page was recorded and edited in Glide. No other video editor involved.</p>
       <div class="rows">
@@ -439,6 +444,7 @@
     </section>
 
     <section id="features">
+      <canvas class="pixel-field band-field section-field" aria-hidden="true"></canvas>
       <h2>Everything else you need.</h2>
       <p class="sub">Frame it, trim it, export it. Every setting stays editable, so you can come back and change anything later.</p>
       <div class="bento">
@@ -524,6 +530,7 @@
     </section>
 
     <section id="faq">
+      <canvas class="pixel-field band-field section-field" aria-hidden="true"></canvas>
       <h2>Questions</h2>
       <div class="faq">
         <details>
@@ -555,7 +562,7 @@
 
     <section class="outro">
       <div class="outro-card">
-        <div class="outro-bg" aria-hidden="true"><div class="dots"></div><div class="glow a"></div><div class="glow b"></div></div>
+        <div class="outro-bg" aria-hidden="true"><canvas class="pixel-field"></canvas><div class="glow a"></div><div class="glow b"></div></div>
         <ul class="chips" aria-hidden="true">
           <li>Automatic zoom</li>
           <li>Motion blur</li>
@@ -714,132 +721,82 @@
   });
 })();
 
-// Hero horizon, ported from the app's export bar (Sources/Glide/DitherProgressBar.swift).
-// Violet pixels rise off a glowing edge on the video's top, dense and bright at the edge and
-// thinning upward and towards the sides. As in the app, every pixel has its own rate and phase
-// and re-rolls its threshold at its own moment; near the edge the pattern is the ordered Bayer
-// dither (solid), further away it blends into random dither whose pixels twinkle, and some
-// empty pixels flash as brief sparks. Here each pixel also fades between its old and new state
-// instead of switching. Embers rise off the edge. 30 fps; still frame with reduced motion;
-// paused while off screen.
+// Pixel field: square pixels on a grid, almost all dim. About one in fourteen is "live": it
+// slowly glows up (violet, lavender or white, with a soft halo) and fades back out, each on its
+// own clock, so a few are always lit somewhere. The dim grid is drawn once per resize; only the
+// live pixels are drawn each frame, at 30 fps, and only for fields on screen. Reduced motion:
+// one still frame.
 (() => {
-  const canvas = document.querySelector(".hero-dither");
-  const video = document.querySelector(".hero-video");
-  if (!canvas || !video) return;
-  const ctx = canvas.getContext("2d");
+  const fields = [...document.querySelectorAll(".pixel-field")];
+  if (!fields.length) return;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const PITCH = 16, CELL = 10, LIVE = 0.07;
+  const COLORS = ["#a772ff", "#c2a8ff", "#d4c6ff", "#ffffff"];
   const hash = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
-  const smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-  const PITCH = 4, DOT = 3, FALL = 36, BELOW = 36;               // a low band: k falls below 0.03 ~125 px up
-  const HI = "#ffffff", LAV = "#d4c6ff", VIOLET = "#a772ff", ACCENT = "#8f6bff";
-  let w = 0, h = 0, dpr = 1, horizon = 0, span = 0, running = false, raf = 0, last = 0, lastDraw = -1;
-  let cols = 0, rows = 0, across = [], cells = [];
-  // Sideways: flat across most of the video's width, easing off near its ends (no dome).
-  const acrossAt = x => { const d = Math.abs(x - w / 2) / span; return d >= 1 ? 0 : (1 - d ** 4) ** 1.5; };
-  const embers = [];
+  // Soft violet halo, drawn once and stamped behind each lit pixel.
+  const halo = document.createElement("canvas"); halo.width = halo.height = 64;
+  { const g = halo.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, "rgba(167,114,255,0.9)"); r.addColorStop(0.35, "rgba(167,114,255,0.35)"); r.addColorStop(1, "rgba(167,114,255,0)");
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
 
-  function layout() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    h = canvas.offsetHeight; w = canvas.offsetWidth;
-    canvas.style.top = `${-BELOW}px`;                             // rotated 180°: the edge sits on the hero's top
-    horizon = h - BELOW;
-    span = Math.min(w * 0.48, video.offsetWidth * 0.56);
-    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Per-cell constants: brightness level k, its colour, how random it is, its own rate/phase,
-    // its ordered-dither threshold, and whether it can spark.
-    cols = Math.ceil(w / PITCH); rows = Math.ceil(horizon / PITCH);
-    across = Array.from({ length: cols }, (_, c) => acrossAt(c * PITCH));
-    cells = [];
-    for (let r = 0; r < rows; r++) {
-      const y = horizon - PITCH * (r + 1), up = Math.exp(-(horizon - y) / FALL);
-      if (up < 0.03) break;
-      for (let c = 0; c < cols; c++) {
-        const k = up * across[c];
-        if (k < 0.03) continue;
-        const randomness = smooth((-Math.log(k) - 0.3) / 0.9);      // 0 at the edge → 1 far from it
-        cells.push({
-          x: c * PITCH, y, k, randomness,
-          color: k > 0.75 ? HI : k > 0.45 ? LAV : k > 0.2 ? VIOLET : ACCENT,
-          phase: hash(c, r, 11), rate: 0.5 + 1.6 * hash(c, r, 12),
-          ordered: (bayer[(r & 3) * 4 + (c & 3)] + 0.5) / 16,
-          spark: k > 0.08 && hash(c, r, 13) < 0.3, sparkColor: hash(c, r, 14) > 0.5 ? HI : LAV, c, r,
-        });
-      }
+  const state = fields.map((canvas, n) => ({ canvas, ctx: canvas.getContext("2d"), base: document.createElement("canvas"), seed: n * 7.31, live: [], w: 0, h: 0, visible: false }));
+
+  function layout(f) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    f.w = f.canvas.clientWidth; f.h = f.canvas.clientHeight;
+    for (const c of [f.canvas, f.base]) { c.width = Math.round(f.w * dpr); c.height = Math.round(f.h * dpr); }
+    f.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const b = f.base.getContext("2d"); b.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Centre the grid so it lines up symmetrically.
+    const cols = Math.floor(f.w / PITCH), rows = Math.floor(f.h / PITCH);
+    const ox = (f.w - cols * PITCH + PITCH - CELL) / 2, oy = (f.h - rows * PITCH + PITCH - CELL) / 2;
+    b.fillStyle = "rgba(255,255,255,0.035)";
+    f.live = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const x = ox + c * PITCH, y = oy + r * PITCH;
+      b.fillRect(x, y, CELL, CELL);
+      if (hash(c, r, f.seed) < LIVE) f.live.push({
+        x, y, rate: 0.35 + 0.6 * hash(c, r, f.seed + 1), phase: hash(c, r, f.seed + 2) * 6.283,
+        color: COLORS[Math.floor(hash(c, r, f.seed + 3) * COLORS.length)], peak: 0.5 + 0.5 * hash(c, r, f.seed + 4),
+      });
     }
   }
 
-
-  function drawDither(t) {
-    for (const p of cells) {
-      // This cell's own clock: it re-rolls its random threshold at its own moments.
-      const pos = t * p.rate + p.phase * 10, slot = Math.floor(pos), frac = pos - slot;
-      const th = s => p.ordered + (hash(p.c, p.r, s) - p.ordered) * p.randomness;
-      const on = p.k > th(slot) ? 1 : 0, was = p.k > th(slot - 1) ? 1 : 0;
-      const vis = was + (on - was) * smooth(frac / 0.4);           // fade over the first 40% of its slot
-      if (vis > 0.01) {
-        const twinkle = p.randomness < 0.05 ? 1 : 0.7 + 0.3 * Math.sin(t * p.rate * 3 + p.phase * 6.283);
-        ctx.globalAlpha = (0.25 + 0.6 * p.k) * twinkle * vis;
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x, p.y, DOT, DOT);
-      } else if (p.spark && p.randomness > 0) {
-        // Sparks: brief flashes on empty cells.
-        const flash = Math.max(0, Math.sin(t * p.rate * 1.3 + p.phase * 40)) ** 20 * p.randomness;
-        if (flash > 0.04) { ctx.globalAlpha = flash * 0.85; ctx.fillStyle = p.sparkColor; ctx.fillRect(p.x, p.y, DOT, DOT); }
-      }
+  function draw(f, t) {
+    const { ctx } = f;
+    ctx.clearRect(0, 0, f.w, f.h);
+    ctx.drawImage(f.base, 0, 0, f.w, f.h);
+    for (const p of f.live) {
+      // Mostly off: a sharpened sine, so each pixel spends most of its cycle dark and glows
+      // up and down smoothly when its turn comes.
+      const v = Math.max(0, Math.sin(t * p.rate + p.phase)) ** 3 * p.peak;
+      if (v < 0.02) continue;
+      ctx.globalAlpha = v * 0.6;
+      ctx.drawImage(halo, p.x + CELL / 2 - 20, p.y + CELL / 2 - 20, 40, 40);
+      ctx.globalAlpha = 0.15 + 0.75 * v;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, CELL, CELL);
     }
     ctx.globalAlpha = 1;
   }
 
-  function frame(ms) {
-    if (running) raf = requestAnimationFrame(frame);
-    const t = still ? 0 : ms / 1000;
-    if (!still && t - lastDraw < 1 / 30) return;                   // 30 fps, like the app
-    const dt = Math.min(0.1, last ? t - last : 0); last = t; lastDraw = t;
-    ctx.clearRect(0, 0, w, h);
-    drawDither(t);
+  const relayout = () => { state.forEach(layout); state.forEach(f => draw(f, still ? 2 : performance.now() / 1000)); };
+  relayout();
+  window.addEventListener("resize", relayout);
+  window.addEventListener("load", relayout);
+  if (still) return;
 
-    // Glow under the edge, breathing.
-    const pulse = still ? 1 : 0.85 + 0.15 * Math.sin(t * 1.6);
-    ctx.save();
-    ctx.translate(w / 2, horizon); ctx.scale(span, 34);
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    g.addColorStop(0, `rgba(167, 114, 255, ${0.55 * pulse})`); g.addColorStop(1, "rgba(167, 114, 255, 0)");
-    ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2);
-    ctx.restore();
-    // The bright edge itself.
-    const line = ctx.createLinearGradient(w / 2 - span, 0, w / 2 + span, 0);
-    line.addColorStop(0, "rgba(255,255,255,0)"); line.addColorStop(0.5, `rgba(255,255,255,${0.9 * pulse})`); line.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = line; ctx.fillRect(w / 2 - span, horizon - 1, span * 2, 1.5);
-
-    // Embers rising off the edge.
-    if (!still) {
-      if (embers.length < 40 && Math.random() < 0.7) {
-        const x = w / 2 + (Math.random() * 2 - 1) * span * 0.8;
-        if (Math.random() < acrossAt(x)) embers.push({ x, y: horizon - 2, vy: 10 + Math.random() * 22, vx: (Math.random() - 0.5) * 8, life: 0, max: 1 + Math.random() * 1.6 });
-      }
-      for (let i = embers.length - 1; i >= 0; i--) {
-        const e = embers[i];
-        e.life += dt; e.y -= e.vy * dt; e.x += e.vx * dt;
-        if (e.life > e.max) { embers.splice(i, 1); continue; }
-        ctx.globalAlpha = Math.min(e.life / 0.15, 1) * (1 - e.life / e.max) ** 1.4;
-        ctx.fillStyle = e.life < e.max * 0.3 ? HI : LAV;
-        ctx.fillRect(Math.round(e.x / 2) * 2, Math.round(e.y / 2) * 2, 2, 2);
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  layout();
-  const redraw = () => { layout(); lastDraw = -1; if (!running) frame(performance.now()); };
-  window.addEventListener("resize", redraw);
-  window.addEventListener("load", redraw);
-  if (still) { frame(0); return; }
-  new IntersectionObserver(([e]) => {
-    if (e.isIntersecting && !running) { running = true; last = 0; raf = requestAnimationFrame(frame); }
-    else if (!e.isIntersecting) { running = false; cancelAnimationFrame(raf); }
-  }).observe(canvas);
+  const io = new IntersectionObserver(entries => {
+    for (const e of entries) state.find(f => f.canvas === e.target).visible = e.isIntersecting;
+  });
+  state.forEach(f => io.observe(f.canvas));
+  let lastDraw = 0;
+  (function loop(ms) {
+    requestAnimationFrame(loop);
+    if (ms - lastDraw < 1000 / 30) return;
+    lastDraw = ms;
+    for (const f of state) if (f.visible) draw(f, ms / 1000);
+  })(0);
 })();
 </script>
 </body>
