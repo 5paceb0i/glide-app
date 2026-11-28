@@ -242,26 +242,24 @@
   .tile { display: flex; flex-direction: column; grid-column: span 2; min-height: 200px; }
   .tile-bg { grid-column: span 4; grid-row: span 2; }
   .tile-timeline { grid-column: span 4; }
-  .tile-text { margin-bottom: 18px; }
   .tile-text p { max-width: 460px; }
-  /* Screenshots sit at the bottom of their tile, bleeding off the edges, fading in at the top. */
-  .tile-shot {
-    display: block; margin: auto -22px -20px; width: calc(100% + 44px); height: auto;
-    /* An eased fade (many stops along a smooth curve) so there's no visible line where it starts. */
-    --fade: linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.03) 4%, rgba(0,0,0,0.1) 8%, rgba(0,0,0,0.22) 12%,
-      rgba(0,0,0,0.38) 16%, rgba(0,0,0,0.55) 20%, rgba(0,0,0,0.72) 24%, rgba(0,0,0,0.86) 28%, rgba(0,0,0,0.95) 32%, #000 36%);
-    -webkit-mask: var(--fade); mask: var(--fade);
+  /* Media tiles: the visual sits in its own rounded inset panel at the top, the text below it. */
+  .tile.media { padding: 8px; }
+  .tile.media .tile-text { order: 2; padding: 18px 16px 14px; }
+  .well {
+    position: relative; flex: 1; min-height: 190px; display: grid; place-items: center; overflow: hidden;
+    border-radius: 14px; background: #0e0e14; border: 1px solid var(--border);
   }
-  .tile-export .tile-shot {
-    --fade: linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.1) 4%, rgba(0,0,0,0.35) 9%, rgba(0,0,0,0.7) 14%, rgba(0,0,0,0.92) 18%, #000 22%);
-  }
-  /* These fill whatever height their row ends up with (set by the neighbouring tiles), cropping
-     instead of leaving a gap. height: 0 stops them from making the row taller themselves. */
-  .tile-bg .tile-shot, .tile-cam .tile-shot { flex: 1 1 0; height: 0; object-fit: cover; }
-  .tile-bg .tile-shot { min-height: 260px; object-position: 50% 50%; }
-  .tile-cam .tile-shot { min-height: 170px; object-position: 100% 100%; }
+  .well > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tile-bg .well { min-height: 320px; }
+  .tile-cam .well > video { object-position: 100% 100%; }
+  .tile-export .well { padding: 18px; }
+  .tile-export .well img { display: block; width: 100%; max-width: 380px; height: auto; border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+  .tile-timeline .well { padding: 18px 20px; }
+  .tile-timeline .mini-timeline { width: 100%; margin-top: 0; }
 
-  .keys { margin-top: auto; display: flex; align-items: center; gap: 6px; }
+  .keys { display: flex; align-items: center; gap: 6px; }
   .keys kbd { font-size: 18px; padding: 6px 12px; border-radius: 9px; }
   .keys span { color: var(--muted); margin: 0 6px; }
 
@@ -343,7 +341,8 @@
     nav .hide-sm { display: none; }
     .bento { grid-template-columns: 1fr; }
     .tile, .tile-bg, .tile-timeline { grid-column: span 1; }
-    .tile-bg .tile-shot, .tile-cam .tile-shot { flex: none; height: auto; min-height: 0; }
+    .tile-bg .well { min-height: 0; aspect-ratio: 16 / 9; }
+    .tile-cam .well { min-height: 0; aspect-ratio: 4 / 3; }
     .steps li { padding-left: 58px; }
     .steps li::before { left: 16px; }
     .hero-video { margin-top: 32px; padding: 4px; border-radius: 14px; }
@@ -439,35 +438,36 @@
       <p class="sub">Frame it, trim it, export it. Every setting stays editable, so you can come back and change anything later.</p>
       <div class="bento">
 
-        <div class="card tile tile-bg">
+        <div class="card tile media tile-bg">
           <div class="tile-text">
             <h3>Beautiful backgrounds</h3>
             <p>Frame recordings on your Mac's wallpapers, soft mesh gradients or your own image, with padding, rounded corners and shadow.</p>
           </div>
-          <video class="tile-shot" data-src="media/backgrounds.mp4" poster="media/backgrounds-poster.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A recording switching between wallpaper, mesh and gradient backgrounds"></video>
+          <div class="well"><video data-src="media/backgrounds.mp4" poster="media/backgrounds-poster.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A recording switching between wallpaper, mesh and gradient backgrounds"></video></div>
         </div>
 
-        <div class="card tile tile-export">
+        <div class="card tile media tile-export">
           <div class="tile-text">
             <h3>Export up to 4K</h3>
             <p>MP4 at 60 fps, in H.264 or HEVC.</p>
           </div>
-          <img class="tile-shot" src="media/export-sheet.jpg" width="1000" height="762" loading="lazy" alt="The export sheet with resolution, frame rate and format options">
+          <div class="well"><img src="media/export-sheet.jpg" width="900" height="734" loading="lazy" alt="The export sheet with resolution, frame rate and format options"></div>
         </div>
 
-        <div class="card tile tile-copy">
+        <div class="card tile media tile-copy">
           <div class="tile-text">
             <h3>Or just copy it</h3>
             <p>Copy the video to the clipboard and paste it straight into Slack, Mail or Notes.</p>
           </div>
-          <div class="keys" aria-hidden="true"><kbd>⌘</kbd><kbd>C</kbd><span>→</span><kbd>⌘</kbd><kbd>V</kbd></div>
+          <div class="well"><div class="keys" aria-hidden="true"><kbd>⌘</kbd><kbd>C</kbd><span>→</span><kbd>⌘</kbd><kbd>V</kbd></div></div>
         </div>
 
-        <div class="card tile tile-timeline">
+        <div class="card tile media tile-timeline">
           <div class="tile-text">
             <h3>A simple timeline</h3>
             <p>Trim the start and end, speed up slow parts up to 3×, move or resize any zoom, crop to what matters, and undo anything.</p>
           </div>
+          <div class="well">
           <div class="mini-timeline" aria-hidden="true">
             <div class="mt-ticks"></div>
             <div class="mt-clip"><span>Clip</span><span class="mt-speed">2×</span></div>
@@ -475,14 +475,15 @@
             <div class="mt-audio"></div>
             <div class="mt-head"></div>
           </div>
+          </div>
         </div>
 
-        <div class="card tile tile-cam">
+        <div class="card tile media tile-cam">
           <div class="tile-text">
             <h3>Camera and audio</h3>
             <p>Your webcam in a bubble, plus system audio and your mic.</p>
           </div>
-          <video class="tile-shot" data-src="media/camera.mp4" poster="media/camera.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A webcam bubble in the corner of a recording, shrinking when Glide zooms in"></video>
+          <div class="well"><video data-src="media/camera.mp4" poster="media/camera.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A webcam bubble in the corner of a recording, shrinking when Glide zooms in"></video></div>
         </div>
 
         <div class="card tile">
