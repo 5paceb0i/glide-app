@@ -723,7 +723,10 @@
   const video = document.querySelector(".hero-video");
   if (!canvas || !video) return;
   const ctx = canvas.getContext("2d");
-  const layer = document.createElement("canvas"), lctx = layer.getContext("2d");
+  // Two offscreen dither patterns, the previous and the next; the frame crossfades between them
+  // so dots fade in and out instead of popping.
+  let layers = [document.createElement("canvas"), document.createElement("canvas")];
+  const RATE = 3;                                                // new patterns per second
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   const hash = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -737,13 +740,14 @@
     canvas.style.top = `${video.offsetTop - h + BELOW}px`;        // edge sits on the video's top
     horizon = h - BELOW;
     span = Math.min(w * 0.45, video.offsetWidth * 0.6);
-    for (const c of [canvas, layer]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const c of [canvas, ...layers]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const c of layers) c.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
     slot = -1;
   }
   const across = x => { const d = (x - w / 2) / span; return Math.abs(d) >= 1 ? 0 : (1 - d * d) ** 1.5; };
 
-  function dither(n) {
+  function dither(n, lctx) {
     lctx.clearRect(0, 0, w, h);
     for (let y = horizon - PITCH, r = 0; y > 0; y -= PITCH, r++) {
       const up = Math.exp(-(horizon - y) / FALL);
@@ -769,10 +773,18 @@
 
   function frame(ms) {
     const t = ms / 1000, dt = Math.min(0.05, last ? t - last : 0); last = t;
-    const n = still ? 0 : Math.floor(t * 6);
-    if (n !== slot) { slot = n; dither(n); }
+    const n = still ? 0 : Math.floor(t * RATE);
+    if (n !== slot) {
+      if (n === slot + 1) layers.reverse();                       // the old "next" becomes "previous"
+      else dither(n - 1, layers[0].getContext("2d"));             // first frame or after a pause
+      dither(n, layers[1].getContext("2d"));
+      slot = n;
+    }
+    const f = still ? 1 : t * RATE - n, p = f * f * (3 - 2 * f);  // eased 0..1 through this slot
     ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(layer, 0, 0, w, h);
+    ctx.globalAlpha = 1 - p; ctx.drawImage(layers[0], 0, 0, w, h);
+    ctx.globalAlpha = p;     ctx.drawImage(layers[1], 0, 0, w, h);
+    ctx.globalAlpha = 1;
 
     // Glow under the edge, pulsing gently.
     const pulse = still ? 1 : 0.85 + 0.15 * Math.sin(t * 1.6);
