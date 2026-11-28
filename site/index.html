@@ -10,6 +10,13 @@
 <meta property="og:image" content="icon.png">
 <link rel="icon" href="favicon.png">
 <style>
+  /* San Francisco on Apple devices (the system font; Apple doesn't allow it as a web font).
+     Everywhere else, Inter, the closest open match. Browsers only download a font they end up
+     using, so Apple devices never fetch it. Inter is under the SIL Open Font License. */
+  @font-face {
+    font-family: "Inter"; src: url("fonts/inter-latin.woff2") format("woff2");
+    font-weight: 100 900; font-style: normal; font-display: swap;
+  }
   :root {
     --bg: #0b0b10;
     --surface: #14141b;
@@ -29,7 +36,7 @@
     margin: 0;
     background: var(--bg);
     color: var(--text);
-    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   a { color: var(--lavender); text-decoration: none; }
