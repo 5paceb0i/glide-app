@@ -65,7 +65,7 @@
   }
   /* Hero: the grid lives at the sides and fades out towards the middle, where the text and
      button are (and towards the bottom, behind the video). */
-  .hero-field { top: -90px; height: 640px; --clear: 35%; --full: 85%;
+  .hero-field { top: -90px; height: 640px; --clear: 64%; --full: 74%;
     -webkit-mask: radial-gradient(ellipse 50% 90% at 50% 35%, transparent var(--clear), #000 var(--full)),
                   linear-gradient(to bottom, #000 55%, transparent 95%);
     -webkit-mask-composite: source-in;
@@ -739,20 +739,20 @@
   if (!fields.length) return;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const CFG = {
-    cell: 10,            // pixel size, px
-    gap: 6,              // space between pixels, px
+    cell: 6,             // pixel size, px
+    gap: 7,              // space between pixels, px
     radius: 0,           // corner rounding of each pixel, px
     off: 0.012,          // opacity of unlit pixels
-    live: 0.07,          // fraction of pixels that glow
-    speed: 1,            // how fast they glow up and fade
+    live: 0.11,          // fraction of pixels that glow
+    speed: 0.85,         // how fast they glow up and fade
     sharp: 3,            // higher = shorter glows, longer dark spells
-    bright: 0.9,         // brightest a lit pixel gets
-    halo: 40,            // halo diameter, px
+    bright: 1,           // brightest a lit pixel gets
+    halo: 27,            // halo diameter, px
     haloStrength: 0.6,   // halo opacity at full glow
     haloColor: "#a772ff",
-    colors: ["#a772ff", "#c2a8ff", "#d4c6ff", "#ffffff"],
-    heroClear: 35,       // hero: % of the way out from the centre that stays clear
-    heroFull: 85,        // hero: % where the grid reaches full strength
+    colors: ["#a772ff", "#8d5cff", "#8b61ff", "#ffffff"],
+    heroClear: 64,       // hero: % of the way out from the centre that stays clear
+    heroFull: 74,        // hero: % where the grid reaches full strength
   };
   const hash = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
   const rgb = hex => { const n = parseInt(hex.slice(1), 16); return `${n >> 16}, ${(n >> 8) & 255}, ${n & 255}`; };
