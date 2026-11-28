@@ -50,7 +50,7 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Glide records your microphone when you turn it on for a recording."
         INFOPLIST_KEY_NSCameraUsageDescription: "Glide records your camera when you turn on the webcam for a recording."
         MARKETING_VERSION: "0.1"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "2"
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
   glide-render:
     type: tool
