@@ -175,11 +175,10 @@
     display: block; margin: auto -22px -20px; width: calc(100% + 44px); height: auto;
     -webkit-mask: linear-gradient(to bottom, transparent, #000 18%); mask: linear-gradient(to bottom, transparent, #000 18%);
   }
-  .tile-bg .tile-shot { margin-left: 0; width: calc(100% + 22px); border-top-left-radius: 12px; }
   /* These fill whatever height their row ends up with (set by the neighbouring tiles), cropping
      instead of leaving a gap. height: 0 stops them from making the row taller themselves. */
   .tile-bg .tile-shot, .tile-cam .tile-shot { flex: 1 1 0; height: 0; object-fit: cover; }
-  .tile-bg .tile-shot { min-height: 260px; object-position: 0 0; }
+  .tile-bg .tile-shot { min-height: 260px; object-position: 50% 50%; }
   .tile-cam .tile-shot { min-height: 170px; object-position: 100% 100%; }
 
   .keys { margin-top: auto; display: flex; align-items: center; gap: 6px; }
@@ -364,7 +363,7 @@
             <h3>Beautiful backgrounds</h3>
             <p>Frame recordings on your Mac's wallpapers, soft mesh gradients or your own image, with padding, rounded corners and shadow.</p>
           </div>
-          <img class="tile-shot" src="media/backgrounds.jpg" width="1400" height="736" loading="lazy" alt="The editor showing a recording on a blue mesh background, with the Background panel open">
+          <video class="tile-shot" data-src="media/backgrounds.mp4" poster="media/backgrounds-poster.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A recording switching between wallpaper, mesh and gradient backgrounds"></video>
         </div>
 
         <div class="card tile tile-export">
