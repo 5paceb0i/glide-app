@@ -44,7 +44,14 @@
   .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
 
   /* Header */
-  header { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  /* Nav stays at the top on a frosted glass bar that spans the window. */
+  header { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  header::before {
+    content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; margin-left: -50vw;
+    background: rgba(11, 11, 16, 0.55);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
   .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 600; font-size: 17px; }
   .brand:hover { text-decoration: none; }
   .brand img { width: 28px; height: 28px; }
@@ -137,9 +144,18 @@
 
   /* Features: full-width clips that stick and pile up on each other as you scroll. */
   .rows { display: grid; gap: 14vh; padding-bottom: 6vh; }
+  /* The section heading sticks under the nav while the clips stack below it. --head is the
+     heading's height, measured by the script. */
+  #demo { --nav: 60px; --head: 120px; }
+  .demo-head { position: sticky; top: var(--nav); z-index: 5; padding: 18px 0 6px; }
+  .demo-head::before {           /* page-coloured backdrop so clips slide under the heading cleanly */
+    content: ""; position: absolute; z-index: -1; top: 0; bottom: -28px; left: 50%; width: 100vw; margin-left: -50vw;
+    background: linear-gradient(to bottom, var(--bg) 78%, rgba(11, 11, 16, 0));
+  }
+  .demo-head .sub { margin-bottom: 18px; }
   .row {
-    position: sticky; top: calc(84px + var(--i) * 16px);
-    width: min(100%, (100vh - 200px) * 16 / 9); margin: 0 auto;
+    position: sticky; top: calc(var(--nav) + var(--head) + 14px + var(--i) * 16px);
+    width: min(100%, (100vh - var(--nav) - var(--head) - 90px) * 16 / 9); margin: 0 auto;
   }
   .card-stack {
     transform-origin: 50% 0; will-change: transform, filter;
@@ -362,6 +378,7 @@
     .tile-bg, .tile-timeline { grid-column: span 2; }
     .rows { gap: 40px; }
     .row { position: static; }
+    .demo-head { position: static; }
   }
   @media (max-width: 560px) {
     .wrap { padding: 0 16px; }
@@ -415,8 +432,10 @@
     </div>
 
     <section id="demo">
-      <h2>Made entirely in Glide.</h2>
-      <p class="sub">Every clip on this page was recorded and edited in Glide. No other video editor involved.</p>
+      <div class="demo-head">
+        <h2>Made entirely in Glide.</h2>
+        <p class="sub">Every clip on this page was recorded and edited in Glide. No other video editor involved.</p>
+      </div>
       <div class="rows">
         <div class="row" style="--i: 0">
           <div class="frame card-stack">
@@ -640,7 +659,7 @@
   document.documentElement.classList.add("motion");
 
   // Reveal headings, cards and screenshots as they scroll in; siblings in a grid stagger.
-  const revealables = document.querySelectorAll("section > h2, section > .sub, .bento .card, .steps li, .faq details, .note, .outro-card");
+  const revealables = document.querySelectorAll("section > h2, section > .sub, .demo-head > *, .bento .card, .steps li, .faq details, .note, .outro-card");
   revealables.forEach(el => {
     el.classList.add("reveal");
     const sibs = [...el.parentElement.children].filter(c => c.matches(".card, li, details"));
@@ -705,6 +724,9 @@
     }
   }
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+  const demo = document.getElementById("demo"), head = demo.querySelector(".demo-head");
+  const measure = () => demo.style.setProperty("--head", `${head.offsetHeight}px`);
+  measure(); window.addEventListener("resize", measure);
   window.addEventListener("scroll", queue, { passive: true });
   window.addEventListener("resize", queue);
   update();
