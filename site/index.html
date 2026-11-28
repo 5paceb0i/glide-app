@@ -52,7 +52,7 @@
     margin: 22px auto 14px; max-width: 760px;
     font-size: clamp(34px, 6vw, 58px); line-height: 1.06; letter-spacing: -0.025em; font-weight: 700;
   }
-  h1 em { font-style: normal; background: linear-gradient(100deg, var(--violet), var(--lavender)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h1 em { font-style: normal; background: linear-gradient(100deg, var(--violet), var(--lavender), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .lede { margin: 0 auto; max-width: 600px; color: var(--muted); font-size: clamp(16px, 2.2vw, 19px); }
 
   .cta { margin: 32px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -81,12 +81,28 @@
   .frame video, .frame img { display: block; width: 100%; height: auto; }
   .hero-video { margin: 44px auto 0; max-width: 980px; box-shadow: 0 30px 90px rgba(124, 92, 255, 0.22), 0 20px 60px rgba(0, 0, 0, 0.5); }
 
-  /* Each feature: a heading line above a full-width clip. */
-  .rows { display: grid; gap: 88px; }
-  .row { display: flex; flex-direction: column; gap: 22px; }
-  .row .text { order: -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 44px; align-items: end; }
-  .row h3 { margin: 0; font-size: clamp(24px, 3.2vw, 32px); letter-spacing: -0.02em; line-height: 1.15; }
-  .row p { margin: 0; color: var(--muted); }
+  /* Features: full-width clips that stick and pile up on each other as you scroll. */
+  .rows { display: grid; gap: 14vh; padding-bottom: 6vh; }
+  .row {
+    position: sticky; top: calc(84px + var(--i) * 16px);
+    width: min(100%, (100vh - 200px) * 16 / 9); margin: 0 auto;
+  }
+  .card-stack {
+    transform-origin: 50% 0; will-change: transform, filter;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.35), 0 30px 80px rgba(0, 0, 0, 0.5);
+  }
+  .card-stack::after {          /* darkens a card as the next one slides over it */
+    content: ""; position: absolute; inset: 0; background: #000; opacity: var(--shade, 0); pointer-events: none;
+  }
+  .caption {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 90px 32px 28px;
+    background: linear-gradient(to bottom, rgba(5, 5, 9, 0) 0%, rgba(5, 5, 9, 0.6) 45%, rgba(5, 5, 9, 0.88) 100%);
+    pointer-events: none;
+  }
+  .caption .eyebrow { color: var(--lavender); }
+  .caption h3 { margin: 0 0 6px; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.02em; line-height: 1.15; color: #fff; }
+  .caption p { margin: 0; max-width: 520px; color: rgba(236, 236, 242, 0.82); font-size: 15.5px; }
   .eyebrow { display: block; margin-bottom: 8px; color: var(--violet); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 
   .shots { display: grid; gap: 14px; }
@@ -96,6 +112,35 @@
 
   .closing { text-align: center; }
   .closing .cta { margin-top: 24px; }
+
+  /* Motion. html.motion is set by the script only when reduced motion is off, so without JS
+     or with reduced motion everything simply shows. */
+  .hero-video { transform-origin: 50% 0; }
+  .motion .hero > * { animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .motion .hero > :nth-child(2) { animation-delay: 0.08s; }
+  .motion .hero > :nth-child(3) { animation-delay: 0.16s; }
+  .motion .hero > :nth-child(4) { animation-delay: 0.24s; }
+  .motion .hero > :nth-child(5) { animation-delay: 0.36s; animation-duration: 1.2s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } }
+  .motion .hero .icon { animation-name: rise, bob; animation-duration: 0.9s, 6s; animation-delay: 0s, 1s; animation-iteration-count: 1, infinite; animation-fill-mode: backwards, none; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1), ease-in-out; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+
+  .motion .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--d, 0s); }
+  .motion .reveal.in { opacity: 1; transform: none; }
+
+  h1 em { background-size: 200% 100%; }
+  .motion h1 em { animation: shimmer 6s ease-in-out infinite; }
+  @keyframes shimmer { 50% { background-position: 100% 0; } }
+
+  /* Feature cards: a soft light that follows the pointer. */
+  .card { position: relative; overflow: hidden; transition: border-color 0.2s ease; }
+  .card::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s ease;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(167, 114, 255, 0.16), transparent 70%);
+  }
+  .card:hover { border-color: rgba(167, 114, 255, 0.35); }
+  .card:hover::before { opacity: 1; }
+  .card > * { position: relative; }
 
   /* Sections */
   section { padding: 72px 0 8px; }
@@ -150,8 +195,8 @@
 
   @media (max-width: 860px) {
     .grid { grid-template-columns: repeat(2, 1fr); }
-    .row .text { grid-template-columns: 1fr; }
-    .rows { gap: 56px; }
+    .rows { gap: 40px; }
+    .row { position: static; }
   }
   @media (max-width: 560px) {
     .wrap { padding: 0 16px; }
@@ -163,6 +208,7 @@
     #dither { height: 90px; }
     .shots .pair { grid-template-columns: 1fr; }
     .hero-video { margin-top: 32px; border-radius: 12px; }
+    .caption { position: static; padding: 16px 18px 18px; background: var(--surface); }
   }
 </style>
 </head>
@@ -203,36 +249,44 @@
       <h2>Made entirely in Glide.</h2>
       <p class="sub">Every clip on this page was recorded and edited in Glide. No other video editor involved.</p>
       <div class="rows">
-        <div class="row">
-          <div class="frame"><video data-src="media/zoom.mp4" poster="media/zoom.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Glide zooming in on clicks on a web page"></video></div>
-          <div class="text">
-            <div><span class="eyebrow">Automatic zoom</span>
-            <h3>It zooms where you click.</h3></div>
-            <p>Every click becomes a smooth zoom in, then eases back out when you move on. Don’t like one? Drag it, resize it or delete it on the timeline.</p>
+        <div class="row" style="--i: 0">
+          <div class="frame card-stack">
+            <video data-src="media/zoom.mp4" poster="media/zoom.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Glide zooming in on clicks on a web page"></video>
+            <div class="caption">
+              <span class="eyebrow">Automatic zoom</span>
+              <h3>It zooms where you click.</h3>
+              <p>Every click becomes a smooth zoom in, then eases back out when you move on. Don’t like one? Drag it, resize it or delete it on the timeline.</p>
+            </div>
           </div>
         </div>
-        <div class="row">
-          <div class="frame"><video data-src="media/follow.mp4" poster="media/follow.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A zoomed-in recording panning across text with motion blur"></video></div>
-          <div class="text">
-            <div><span class="eyebrow">Follow and motion blur</span>
-            <h3>The camera follows you around.</h3></div>
-            <p>While zoomed in, the view pans with your cursor, and fast moves get real motion blur, like a camera, instead of jumping.</p>
+        <div class="row" style="--i: 1">
+          <div class="frame card-stack">
+            <video data-src="media/follow.mp4" poster="media/follow.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A zoomed-in recording panning across text with motion blur"></video>
+            <div class="caption">
+              <span class="eyebrow">Follow and motion blur</span>
+              <h3>The camera follows you around.</h3>
+              <p>While zoomed in, the view pans with your cursor, and fast moves get real motion blur, like a camera, instead of jumping.</p>
+            </div>
           </div>
         </div>
-        <div class="row">
-          <div class="frame"><video data-src="media/cursor.mp4" poster="media/cursor.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A smooth, enlarged cursor gliding across a page"></video></div>
-          <div class="text">
-            <div><span class="eyebrow">Smooth cursor</span>
-            <h3>Shaky mouse? Not anymore.</h3></div>
-            <p>The cursor is redrawn on a gentle spring, so every movement glides. Make it bigger so people can actually find it.</p>
+        <div class="row" style="--i: 2">
+          <div class="frame card-stack">
+            <video data-src="media/cursor.mp4" poster="media/cursor.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A smooth, enlarged cursor gliding across a page"></video>
+            <div class="caption">
+              <span class="eyebrow">Smooth cursor</span>
+              <h3>Shaky mouse? Not anymore.</h3>
+              <p>The cursor is redrawn on a gentle spring, so every movement glides. Make it bigger so people can actually find it.</p>
+            </div>
           </div>
         </div>
-        <div class="row">
-          <div class="frame"><video data-src="media/keys.mp4" poster="media/keys.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Keyboard shortcuts appearing as keycaps, with a webcam bubble in the corner"></video></div>
-          <div class="text">
-            <div><span class="eyebrow">Keystrokes and camera</span>
-            <h3>Show what you press, and who you are.</h3></div>
-            <p>Shortcuts appear as keycaps at the bottom, and your webcam sits in a bubble that shrinks out of the way when Glide zooms in.</p>
+        <div class="row" style="--i: 3">
+          <div class="frame card-stack">
+            <video data-src="media/keys.mp4" poster="media/keys.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Keyboard shortcuts appearing as keycaps, with a webcam bubble in the corner"></video>
+            <div class="caption">
+              <span class="eyebrow">Keystrokes and camera</span>
+              <h3>Show what you press, and who you are.</h3>
+              <p>Shortcuts appear as keycaps at the bottom, and your webcam sits in a bubble that shrinks out of the way when Glide zooms in.</p>
+            </div>
           </div>
         </div>
       </div>
@@ -384,10 +438,11 @@
   } catch (_) { /* keep the fallback link */ }
 })();
 
-// Clips play only while on screen, and load only when first scrolled near. With reduced motion
-// on, nothing autoplays: the videos show their poster frame with play controls instead.
+// Motion: hero entrance, scroll reveals, the hero video tilting flat as you scroll, the feature
+// clips piling up, and clips that play only while you can see them. With reduced motion on,
+// nothing autoplays: clips show their poster frame with play controls instead.
 (() => {
-  const videos = document.querySelectorAll("video");
+  const videos = [...document.querySelectorAll("video")];
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     videos.forEach(v => {
       v.removeAttribute("autoplay"); v.pause(); v.controls = true;
@@ -395,17 +450,77 @@
     });
     return;
   }
-  const io = new IntersectionObserver(entries => {
+  document.documentElement.classList.add("motion");
+
+  // Reveal headings, cards and screenshots as they scroll in; siblings in a grid stagger.
+  const revealables = document.querySelectorAll("section > h2, section > .sub, .grid .card, .steps li, .shots > figure, .shots .pair figure, .faq details, .note, .closing .cta, .bar-wrap");
+  revealables.forEach(el => {
+    el.classList.add("reveal");
+    const sibs = [...el.parentElement.children].filter(c => c.matches(".card, li, figure, details"));
+    const i = sibs.indexOf(el);
+    if (i > 0) el.style.setProperty("--d", `${(i % 3) * 0.08 + Math.floor(i / 3) * 0.04}s`);
+  });
+  const reveal = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); reveal.unobserve(e.target); }
+  }, { rootMargin: "0px 0px -8% 0px" });
+  revealables.forEach(el => reveal.observe(el));
+
+  // Pointer light on the feature cards.
+  document.querySelectorAll(".card").forEach(card => card.addEventListener("pointermove", e => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    card.style.setProperty("--my", `${e.clientY - r.top}px`);
+  }));
+
+  // Clips: load when near, play while on screen and not buried under the next card.
+  const visible = new Set();
+  const watch = new IntersectionObserver(entries => {
     for (const { target: v, isIntersecting } of entries) {
-      if (isIntersecting) {
-        if (v.dataset.src && !v.getAttribute("src")) v.src = v.dataset.src;
-        v.play().catch(() => {});
-      } else {
-        v.pause();
-      }
+      if (isIntersecting) { visible.add(v); if (v.dataset.src && !v.getAttribute("src")) v.src = v.dataset.src; }
+      else visible.delete(v);
     }
-  }, { rootMargin: "200px 0px", threshold: 0.15 });
-  videos.forEach(v => io.observe(v));
+    update();
+  }, { rootMargin: "200px 0px" });
+  videos.forEach(v => watch.observe(v));
+
+  const heroVideo = document.querySelector(".hero-video");
+  const cards = [...document.querySelectorAll(".card-stack")];
+  const clamp = x => Math.min(1, Math.max(0, x));
+  let queued = false;
+
+  function update() {
+    queued = false;
+    const vh = window.innerHeight;
+    const stacking = window.matchMedia("(min-width: 561px)").matches;
+
+    // Hero video starts tilted back and flattens out as it scrolls up.
+    const hr = heroVideo.getBoundingClientRect();
+    const hp = clamp(1 - (hr.top - vh * 0.25) / (vh * 0.55));
+    heroVideo.style.transform = `perspective(1400px) rotateX(${(1 - hp) * 16}deg) scale(${0.94 + hp * 0.06})`;
+
+    // Each card shrinks and darkens as the next one slides up over it.
+    cards.forEach((card, i) => {
+      let covered = 0;
+      const next = cards[i + 1];
+      if (stacking && next) {
+        const r = card.getBoundingClientRect(), n = next.getBoundingClientRect();
+        covered = clamp((r.bottom - n.top) / r.height);
+      }
+      card.style.transform = covered ? `scale(${1 - covered * 0.07})` : "";
+      card.style.setProperty("--shade", (covered * 0.55).toFixed(3));
+      card.dataset.covered = covered > 0.9 ? "1" : "";
+    });
+
+    for (const v of videos) {
+      const buried = v.parentElement.dataset.covered === "1";
+      if (visible.has(v) && !buried && v.getAttribute("src")) { if (v.paused) v.play().catch(() => {}); }
+      else if (!v.paused) v.pause();
+    }
+  }
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+  window.addEventListener("scroll", queue, { passive: true });
+  window.addEventListener("resize", queue);
+  update();
 })();
 
 // The dithered progress bar from Glide's export screen: a pixel fill that gets denser toward a
