@@ -81,10 +81,11 @@
   .frame video, .frame img { display: block; width: 100%; height: auto; }
   .hero-video { margin: 44px auto 0; max-width: 980px; box-shadow: 0 30px 90px rgba(124, 92, 255, 0.22), 0 20px 60px rgba(0, 0, 0, 0.5); }
 
-  .rows { display: grid; gap: 64px; }
-  .row { display: grid; grid-template-columns: 1.45fr 1fr; gap: 44px; align-items: center; }
-  .row:nth-child(even) .frame { order: 2; }
-  .row h3 { margin: 0 0 10px; font-size: 24px; letter-spacing: -0.02em; line-height: 1.2; }
+  /* Each feature: a heading line above a full-width clip. */
+  .rows { display: grid; gap: 88px; }
+  .row { display: flex; flex-direction: column; gap: 22px; }
+  .row .text { order: -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 44px; align-items: end; }
+  .row h3 { margin: 0; font-size: clamp(24px, 3.2vw, 32px); letter-spacing: -0.02em; line-height: 1.15; }
   .row p { margin: 0; color: var(--muted); }
   .eyebrow { display: block; margin-bottom: 8px; color: var(--violet); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 
@@ -149,9 +150,8 @@
 
   @media (max-width: 860px) {
     .grid { grid-template-columns: repeat(2, 1fr); }
-    .row { grid-template-columns: 1fr; gap: 20px; }
-    .row:nth-child(even) .frame { order: 0; }
-    .rows { gap: 48px; }
+    .row .text { grid-template-columns: 1fr; }
+    .rows { gap: 56px; }
   }
   @media (max-width: 560px) {
     .wrap { padding: 0 16px; }
@@ -204,34 +204,34 @@
       <p class="sub">Every clip on this page was recorded and edited in Glide. No other video editor involved.</p>
       <div class="rows">
         <div class="row">
-          <div class="frame"><video data-src="media/zoom.mp4" poster="media/zoom.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="Glide zooming in on clicks on a web page"></video></div>
-          <div>
-            <span class="eyebrow">Automatic zoom</span>
-            <h3>It zooms where you click.</h3>
+          <div class="frame"><video data-src="media/zoom.mp4" poster="media/zoom.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Glide zooming in on clicks on a web page"></video></div>
+          <div class="text">
+            <div><span class="eyebrow">Automatic zoom</span>
+            <h3>It zooms where you click.</h3></div>
             <p>Every click becomes a smooth zoom in, then eases back out when you move on. Don’t like one? Drag it, resize it or delete it on the timeline.</p>
           </div>
         </div>
         <div class="row">
-          <div class="frame"><video data-src="media/follow.mp4" poster="media/follow.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A zoomed-in recording panning across text with motion blur"></video></div>
-          <div>
-            <span class="eyebrow">Follow and motion blur</span>
-            <h3>The camera follows you around.</h3>
+          <div class="frame"><video data-src="media/follow.mp4" poster="media/follow.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A zoomed-in recording panning across text with motion blur"></video></div>
+          <div class="text">
+            <div><span class="eyebrow">Follow and motion blur</span>
+            <h3>The camera follows you around.</h3></div>
             <p>While zoomed in, the view pans with your cursor, and fast moves get real motion blur, like a camera, instead of jumping.</p>
           </div>
         </div>
         <div class="row">
-          <div class="frame"><video data-src="media/cursor.mp4" poster="media/cursor.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A smooth, enlarged cursor gliding across a page"></video></div>
-          <div>
-            <span class="eyebrow">Smooth cursor</span>
-            <h3>Shaky mouse? Not anymore.</h3>
+          <div class="frame"><video data-src="media/cursor.mp4" poster="media/cursor.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A smooth, enlarged cursor gliding across a page"></video></div>
+          <div class="text">
+            <div><span class="eyebrow">Smooth cursor</span>
+            <h3>Shaky mouse? Not anymore.</h3></div>
             <p>The cursor is redrawn on a gentle spring, so every movement glides. Make it bigger so people can actually find it.</p>
           </div>
         </div>
         <div class="row">
-          <div class="frame"><video data-src="media/keys.mp4" poster="media/keys.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="Keyboard shortcuts appearing as keycaps, with a webcam bubble in the corner"></video></div>
-          <div>
-            <span class="eyebrow">Keystrokes and camera</span>
-            <h3>Show what you press, and who you are.</h3>
+          <div class="frame"><video data-src="media/keys.mp4" poster="media/keys.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="Keyboard shortcuts appearing as keycaps, with a webcam bubble in the corner"></video></div>
+          <div class="text">
+            <div><span class="eyebrow">Keystrokes and camera</span>
+            <h3>Show what you press, and who you are.</h3></div>
             <p>Shortcuts appear as keycaps at the bottom, and your webcam sits in a bubble that shrinks out of the way when Glide zooms in.</p>
           </div>
         </div>
