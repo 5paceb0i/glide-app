@@ -2,7 +2,8 @@ import AppKit
 import GlideCore
 import SwiftUI
 
-/// Ruler (scrub) · clip track (trim handles, click markers, speed) · zoom lane (zoom blocks) · playhead.
+/// Ruler (scrub) · clip track (trim handles, click markers, speed) · zoom lane (zoom blocks) · one lane
+/// per audio track · playhead.
 /// Positions are proportional to recording time; the ruler is labelled in output time
 /// (recording time / clip speed), so a sped-up clip reads shorter.
 struct EditorTimeline: View {
@@ -10,6 +11,8 @@ struct EditorTimeline: View {
     /// Pointer is over the clip track: its trim handles show.
     @State private var clipHover = false
     @ObservedObject var preview: PreviewController
+    /// The side panel's tab (clicking an audio lane opens Audio).
+    @AppStorage("inspectorTab") private var inspectorTab: InspectorTab = .background
 
     private let rulerH: CGFloat = 20
     private let clipH: CGFloat = 34
@@ -19,9 +22,8 @@ struct EditorTimeline: View {
     private let side: CGFloat = 10
     static let space = "timeline"
 
-    private var hasAudio: Bool { !model.audioTracks.isEmpty }
-    /// Height of the audio lane plus its gap (0 without audio).
-    private var audioBlock: CGFloat { hasAudio ? audioH + gap : 0 }
+    /// Height of the audio lanes (one per track) plus their gaps (0 without audio).
+    private var audioBlock: CGFloat { CGFloat(model.audioTracks.count) * (audioH + gap) }
     private var totalH: CGFloat { rulerH + clipH + laneH + 2 * gap + audioBlock }
 
     var body: some View {
@@ -43,13 +45,13 @@ struct EditorTimeline: View {
                 clipTrack(duration: duration, pps: pps, x: x, time: time)
                     .offset(y: rulerH + gap)
 
-                if hasAudio {
-                    audioLane(duration: duration, width: width, x: x)
-                        .offset(y: rulerH + gap + clipH + gap)
+                ForEach(Array(model.audioTracks.enumerated()), id: \.element.kind) { i, track in
+                    audioLane(track, duration: duration, x: x)
+                        .offset(y: rulerH + gap + clipH + gap + laneH + gap + CGFloat(i) * (audioH + gap))
                 }
 
                 zoomLane(duration: duration, pps: pps, x: x, time: time)
-                    .offset(y: rulerH + gap + clipH + gap + audioBlock)
+                    .offset(y: rulerH + gap + clipH + gap)
 
                 // Playhead: a line with a knob on the ruler.
                 ZStack(alignment: .top) {
@@ -134,11 +136,14 @@ struct EditorTimeline: View {
 
     // MARK: Audio lane
 
-    /// Waveforms of all audio tracks (scaled by their volumes), mirrored around the centre line.
-    /// Trimmed-away parts are dimmed.
-    private func audioLane(duration: Double, width: CGFloat, x: @escaping (Double) -> CGFloat) -> some View {
+    /// One track's waveform (scaled by its level and volume), mirrored around the centre line,
+    /// in the track's colour. Trimmed-away parts are dimmed. Click to open the Audio tab.
+    private func audioLane(_ track: MediaTrack, duration: Double, x: @escaping (Double) -> CGFloat) -> some View {
         let r = model.edits.range(duration: duration)
-        let tracks = model.audioTracks.compactMap { t in model.waveforms[t.kind].map { (t.kind, $0, model.edits.volume(t.kind)) } }
+        let kind = track.kind
+        let wave = model.waveforms[kind]
+        let vol = model.edits.volume(kind) * (track.gain ?? 1)
+        let color = AudioStyle.color(kind)
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 8)
                 .fill(Theme.hover)
@@ -147,19 +152,19 @@ struct EditorTimeline: View {
             Canvas { ctx, size in
                 let mid = size.height / 2
                 let colW: CGFloat = 2
-                for (kind, wave, vol) in tracks where vol > 0 {
+                if let wave, vol > 0 {
                     var path = Path()
                     var px = x(0)
                     while px < x(duration) {
                         let t0 = Double((px - x(0)) / (x(duration) - x(0))) * duration
                         let t1 = Double((px + colW - x(0)) / (x(duration) - x(0))) * duration
                         // Perceptual-ish scale so quiet speech is still visible.
-                        let p = CGFloat(sqrt(Double(wave.peak(from: t0, to: t1)) * vol))
+                        let p = CGFloat(min(sqrt(Double(wave.peak(from: t0, to: t1)) * vol), 1))
                         let h = max(p * (mid - 2), 0.5)
                         path.addRect(CGRect(x: px, y: mid - h, width: colW - 0.5, height: 2 * h))
                         px += colW
                     }
-                    ctx.fill(path, with: .color(AudioStyle.color(kind).opacity(0.75)))
+                    ctx.fill(path, with: .color(color.opacity(0.75)))
                 }
                 // Dim the trimmed-away parts.
                 ctx.fill(Path(CGRect(x: x(0), y: 0, width: x(r.start) - x(0), height: size.height)),
@@ -169,11 +174,28 @@ struct EditorTimeline: View {
             }
             .frame(height: audioH)
             .allowsHitTesting(false)
-            if tracks.isEmpty {
-                ProgressView().controlSize(.mini).offset(x: x(0) + 8, y: audioH / 2 - 8)
+            // Which track this is, at the left edge.
+            Image(systemName: kind == "mic" ? (vol == 0 ? "mic.slash.fill" : "mic.fill")
+                                            : (vol == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill"))
+                .font(.system(size: 9.5))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 20, height: 18)
+                .background(RoundedRectangle(cornerRadius: 5).fill(color.opacity(0.55)))
+                .offset(x: x(0) + 5, y: (audioH - 18) / 2)
+                .allowsHitTesting(false)
+            if wave == nil {
+                ProgressView().controlSize(.mini).offset(x: x(0) + 32, y: audioH / 2 - 8)
             }
         }
         .frame(height: audioH, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .pointerCursor()
+        .onTapGesture {
+            model.selectedZoomID = nil
+            model.clipSelected = false
+            inspectorTab = .audio
+        }
+        .help("\(kind == "mic" ? "Microphone" : "System audio"). Click to change its volume.")
     }
 
     // MARK: Zoom lane

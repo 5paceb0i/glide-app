@@ -2,8 +2,10 @@ import GlideCore
 import SwiftUI
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case background, cursor, zoom, keys, camera, audio
+    case background, cursor, zoom, keys, captions, camera, audio
     var id: String { rawValue }
+    /// Whether the tab shows the pinned "Reset …" button (not for per-recording tabs).
+    var hasReset: Bool { self != .audio && self != .captions }
 
     var title: String {
         switch self {
@@ -11,6 +13,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .cursor: return "Cursor"
         case .zoom: return "Zoom"
         case .keys: return "Keys"
+        case .captions: return "Captions"
         case .camera: return "Camera"
         case .audio: return "Audio"
         }
@@ -22,6 +25,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .cursor: return "cursorarrow"
         case .zoom: return "plus.magnifyingglass"
         case .keys: return "keyboard"
+        case .captions: return "captions.bubble"
         case .camera: return "video"
         case .audio: return "speaker.wave.2"
         }
@@ -66,6 +70,13 @@ struct SettingsPanel: View {
         .background(Theme.surface)
     }
 
+    /// The pinned Reset button, except on per-recording tabs and on a Keys tab with nothing to show.
+    private var showsReset: Bool {
+        guard tab.hasReset else { return false }
+        if tab == .keys, let p = model.project, !p.events.keys.contains(where: { $0.label != nil }) { return false }
+        return true
+    }
+
     private var tabs: some View {
         VStack(spacing: 0) {
             TabBar(selection: $tab)
@@ -77,20 +88,21 @@ struct SettingsPanel: View {
                     case .cursor: CursorTab()
                     case .zoom: ZoomTab()
                     case .keys: KeysTab()
+                    case .captions: CaptionsTab()
                     case .camera: CameraTab()
                     case .audio: AudioTab()
                     }
                 }
                 .padding(12)
                 // Room to scroll the last card clear of the pinned Reset button.
-                .padding(.bottom, tab != .audio ? 52 : 0)
+                .padding(.bottom, showsReset ? 52 : 0)
                 .id(tab)
                 .transition(.opacity)
             }
             .animation(.easeOut(duration: 0.15), value: tab)
             // Pinned to the bottom over the scrolling cards, which fade out beneath it.
             .overlay(alignment: .bottom) {
-                if tab != .audio {
+                if showsReset {
                     Button { reset(tab) } label: { Label("Reset \(tab.title)", systemImage: "arrow.counterclockwise") }
                         .buttonStyle(GlideButtonStyle(kind: .secondary))
                         .help("Restore the default \(tab.title.lowercased()) settings")
@@ -149,6 +161,9 @@ struct SettingsPanel: View {
         case .keys:
             s.showKeystrokes = d.showKeystrokes; s.keystrokeShortcutsOnly = d.keystrokeShortcutsOnly
             s.keystrokePosition = d.keystrokePosition; s.keystrokeSize = d.keystrokeSize; s.keystrokeStyle = d.keystrokeStyle
+        case .captions:
+            s.showCaptions = d.showCaptions; s.captionPosition = d.captionPosition; s.captionStyle = d.captionStyle
+            s.captionHighlight = d.captionHighlight; s.captionSize = d.captionSize; s.captionsFile = d.captionsFile
         case .audio:
             break
         }
@@ -439,6 +454,14 @@ private struct KeysTab: View {
     }
 
     var body: some View {
+        if model.project != nil && recordedShortcuts == 0 {
+            EmptyTabNote(icon: "keyboard", text: "No shortcuts in this recording.")
+        } else {
+            settings
+        }
+    }
+
+    @ViewBuilder private var settings: some View {
         Card("Keystrokes") {
             Toggle("Show key presses", isOn: $model.settings.showKeystrokes)
             Group {
@@ -474,9 +497,6 @@ private struct KeysTab: View {
                 SettingSlider(title: "Size", value: $model.settings.keystrokeSize, range: 0.6...1.8, format: "%.0f%%", scale: 100)
             }
             .disabled(!model.settings.showKeystrokes)
-        }
-        if model.project != nil && recordedShortcuts == 0 {
-            EmptyTabNote(icon: "keyboard", text: "No shortcuts in this recording. Recordings made before this update don't include key presses.")
         }
         Hint("Only shortcuts (⌘ ⌃ ⌥ combinations) and keys like ↩ ⌫ ⎋ are recorded. Typed text is never stored.")
     }
@@ -670,7 +690,7 @@ private struct AudioTab: View {
     }
 }
 
-private struct EmptyTabNote: View {
+struct EmptyTabNote: View {
     let icon: String
     let text: String
 

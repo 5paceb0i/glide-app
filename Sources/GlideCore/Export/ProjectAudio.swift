@@ -33,12 +33,20 @@ public enum ProjectAudio {
         return ids
     }
 
-    public static func audioMix(edits: ProjectEdits, trackIDs: [String: CMPersistentTrackID]) -> AVAudioMix {
+    /// Levelling gains of the project's tracks, by kind (1 where not measured).
+    public static func gains(_ manifest: Manifest) -> [String: Double] {
+        Dictionary(manifest.audioTracks.map { ($0.kind, $0.gain ?? 1) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Track volume = levelling gain × the user's volume; above 1 through a limiting gain tap.
+    public static func audioMix(edits: ProjectEdits, gains: [String: Double], trackIDs: [String: CMPersistentTrackID]) -> AVAudioMix {
         let mix = AVMutableAudioMix()
         mix.inputParameters = trackIDs.map { kind, id in
             let p = AVMutableAudioMixInputParameters()
             p.trackID = id
-            p.setVolume(Float(edits.volume(kind)), at: .zero)
+            let v = edits.volume(kind) * (gains[kind] ?? 1)
+            p.setVolume(Float(min(v, 1)), at: .zero)
+            if v > 1 { p.audioTapProcessor = AudioGain.tap(gain: Float(v)) }
             return p
         }
         return mix
@@ -79,7 +87,7 @@ public enum ProjectAudio {
             comp.scaleTimeRange(CMTimeRange(start: .zero, duration: time(len)), toDuration: time(len / speed))
         }
         let asset = comp.copy() as! AVComposition
-        return (asset, try await asset.loadTracks(withMediaType: .audio), audioMix(edits: e, trackIDs: ids))
+        return (asset, try await asset.loadTracks(withMediaType: .audio), audioMix(edits: e, gains: gains(project.manifest), trackIDs: ids))
     }
 }
 

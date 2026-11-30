@@ -22,6 +22,7 @@ extension AppModel {
         h.update(data: (try? enc.encode(settings)) ?? Data())
         h.update(data: (try? enc.encode(project.edits)) ?? Data())
         h.update(data: (try? enc.encode(project.manifest)) ?? Data())
+        h.update(data: (try? enc.encode(project.transcript)) ?? Data())
         return h.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
@@ -76,6 +77,13 @@ extension AppModel {
                 }, isCancelled: { Task.isCancelled })
                 _ = try? FileManager.default.removeItem(at: target)
                 try FileManager.default.moveItem(at: temp, to: target)
+                if case .file = destination, settings.captionsFile, let t = project.transcript, !t.words.isEmpty {
+                    // Captions file next to the video, for YouTube, Vimeo and players.
+                    let r = project.edits.range(duration: project.manifest.duration, fps: settings.fps)
+                    let speed = project.edits.playbackSpeed
+                    let srt = Captions.srt(cues: Captions.cues(words: t.words, speed: speed), start: r.start, end: r.end, speed: speed)
+                    try? srt.write(to: target.deletingPathExtension().appendingPathExtension("srt"), atomically: true, encoding: .utf8)
+                }
                 await MainActor.run {
                     self.lastExport = (fp, target)
                     self.outputURL = target

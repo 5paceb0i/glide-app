@@ -14,14 +14,17 @@ public struct GlideProject {
     public var events: EventLog
     public var settings: RenderSettings
     public var edits: ProjectEdits
+    /// Spoken words for captions (`transcript.json`); nil until captions are generated.
+    public var transcript: Transcript?
 
     public init(url: URL, manifest: Manifest, events: EventLog, settings: RenderSettings = RenderSettings(),
-                edits: ProjectEdits = ProjectEdits()) {
+                edits: ProjectEdits = ProjectEdits(), transcript: Transcript? = nil) {
         self.url = url
         self.manifest = manifest
         self.events = events
         self.settings = settings
         self.edits = edits
+        self.transcript = transcript
     }
 
     public var screenURL: URL { url.appendingPathComponent("screen.mov") }
@@ -41,12 +44,52 @@ public struct GlideProject {
         if FileManager.default.fileExists(atPath: sURL.path) {
             settings = try RenderSettings.decode(from: Data(contentsOf: sURL))
         }
-        return GlideProject(url: url, manifest: manifest, events: events, settings: settings, edits: loadEdits(from: url))
+        return GlideProject(url: url, manifest: manifest, events: events, settings: settings, edits: loadEdits(from: url),
+                           transcript: loadTranscript(from: url))
+    }
+
+    /// `name` made safe for a file name: no / or :, one line, no leading or trailing dots or
+    /// spaces, single spaces, at most `maxLength` characters (cut with "…").
+    public static func safeName(_ name: String, maxLength: Int = 100) -> String {
+        var s = name
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .components(separatedBy: .newlines).joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ".")))
+        while s.contains("  ") { s = s.replacingOccurrences(of: "  ", with: " ") }
+        if s.count > maxLength { s = String(s.prefix(maxLength - 1)).trimmingCharacters(in: .whitespaces) + "…" }
+        return s
+    }
+
+    /// Renames the project folder at `url` to "<name>.glide" in the same folder and returns its new
+    /// URL. Fails if the name is empty or another project already has it.
+    public static func rename(at url: URL, to name: String) throws -> URL {
+        let safe = safeName(name)
+        guard !safe.isEmpty else { throw GlideError.message("Enter a name for the project.") }
+        let dest = url.deletingLastPathComponent().appendingPathComponent(safe + ".glide", isDirectory: true)
+        if dest.standardizedFileURL.path == url.standardizedFileURL.path { return url }
+        // Same folder with different capitalisation (case-insensitive disks) is a rename, not a clash.
+        let sameItem = dest.standardizedFileURL.path.lowercased() == url.standardizedFileURL.path.lowercased()
+        if !sameItem && FileManager.default.fileExists(atPath: dest.path) {
+            throw GlideError.message("A project named “\(safe)” already exists.")
+        }
+        try FileManager.default.moveItem(at: url, to: dest)
+        return dest
+    }
+
+    /// This project at another location (after its folder was moved or renamed).
+    public func moved(to newURL: URL) -> GlideProject {
+        GlideProject(url: newURL, manifest: manifest, events: events, settings: settings, edits: edits, transcript: transcript)
     }
 
     /// Creates the directory structure (project dir + cursors/).
     public static func createDirectories(at url: URL) throws {
         try FileManager.default.createDirectory(at: url.appendingPathComponent("cursors"), withIntermediateDirectories: true)
+    }
+
+    public func saveManifest() throws {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try enc.encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
     public func save(includeSettings: Bool = true) throws {

@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Display or window: how the next recording's source is picked.
 enum CaptureMode: String {
-    case display, window
+    case display, window, area
 }
 
 /// The floating bar at the bottom of the screen: Display/Window mode, system audio / mic / camera,
@@ -66,12 +66,13 @@ struct RecordingBar: View {
         HStack(spacing: 2) {
             modeButton(.display, title: "Display", icon: "display")
             modeButton(.window, title: "Window", icon: "macwindow")
+            modeButton(.area, title: "Area", icon: "rectangle.dashed")
         }
         .padding(3)
         .background(RoundedRectangle(cornerRadius: 11).fill(Theme.pressed.opacity(0.7)))
-        .help("Record a whole display, or one window")
+        .help("Record a whole display, one window, or an area of the screen")
 
-        Text(model.captureMode == .display ? "Click Start Recording on a display" : "Hover a window, then click Start Recording")
+        Text(modeHint)
             .font(.system(size: 12))
             .foregroundStyle(Theme.textMuted)
             .fixedSize()
@@ -84,6 +85,14 @@ struct RecordingBar: View {
             .buttonStyle(IconButtonStyle(size: 30))
             .keyboardShortcut(.cancelAction)
             .help("Close (Esc)")
+    }
+
+    private var modeHint: String {
+        switch model.captureMode {
+        case .display: return "Click Start Recording on a display"
+        case .window: return "Hover a window, then click Start Recording"
+        case .area: return "Drag to select an area, then click Start Recording"
+        }
     }
 
     private func modeButton(_ mode: CaptureMode, title: String, icon: String) -> some View {
@@ -112,7 +121,7 @@ struct RecordingBar: View {
             }
         }
         BarDivider()
-        Label(model.recordingLabel, systemImage: model.recordingIsWindow ? "macwindow" : "display")
+        Label(model.recordingLabel, systemImage: model.recordingIcon)
             .labelStyle(TightLabelStyle())
             .font(.system(size: 12))
             .foregroundStyle(Theme.textMuted)
@@ -206,6 +215,7 @@ final class RecordingBarController {
     /// screen when shown, and by the user dragging the bar. Content size changes keep this point.
     private var anchor: NSPoint?
     private let overlays = TargetOverlays()
+    private let camera = CameraPreview()
 
     var isVisible: Bool { panel?.isVisible ?? false }
 
@@ -229,15 +239,33 @@ final class RecordingBarController {
 
     func hide() {
         overlays.hideAll()
+        overlays.area.hideRecordingFrame()
+        camera.hide()
         panel?.orderOut(nil)
     }
 
-    /// Overlays are shown only while the bar is up and nothing is being recorded.
+    /// The camera preview: while the bar is up with the camera on, before and during recording.
+    func updateCameraPreview(model: AppModel) {
+        let recorder = model.isRecording ? model.webcamSession : nil
+        camera.update(show: isVisible && model.phase != .saving && model.recordingOptions.camera
+                          && (!model.isRecording || recorder != nil),
+                      deviceID: model.recordingOptions.cameraID, recorder: recorder,
+                      paused: model.phase == .starting, screen: panel?.screen)
+    }
+
+    /// Overlays are shown only while the bar is up and nothing is being recorded. While an area
+    /// is recorded, an outline marks it.
     func updateOverlays(model: AppModel) {
-        guard isVisible, !model.isBusy else { overlays.hideAll(); return }
-        overlays.show(mode: model.captureMode) { [weak model] target, label in
-            Task { await model?.startRecording(target: target, label: label) }
+        if model.isRecording, case .area(let a) = model.recordingOptions.target {
+            overlays.area.showRecordingFrame(a)
+        } else {
+            overlays.area.hideRecordingFrame()
         }
+        updateCameraPreview(model: model)
+        guard isVisible, !model.isBusy else { overlays.hideAll(); return }
+        overlays.show(mode: model.captureMode, onStart: { [weak model] target, label in
+            Task { await model?.startRecording(target: target, label: label) }
+        }, onCancel: { [weak model] in model?.hideRecordingBar() })
     }
 
     private func makePanel(model: AppModel) -> BarPanel {
@@ -305,19 +333,28 @@ private final class TargetOverlays {
     private var hovered: HoveredWindow?
     private var mode: CaptureMode?
     private var onStart: Start?
+    let area = AreaOverlays()
 
-    func show(mode: CaptureMode, onStart: @escaping Start) {
+    func show(mode: CaptureMode, onStart: @escaping Start, onCancel: @escaping () -> Void) {
         self.onStart = onStart
-        if self.mode == mode, mode == .window ? hoverTimer != nil : !displayPanels.isEmpty { return }
+        let shown: Bool
+        switch mode {
+        case .display: shown = !displayPanels.isEmpty
+        case .window: shown = hoverTimer != nil
+        case .area: shown = area.isShown
+        }
+        if self.mode == mode, shown { return }
         hideAll()
         self.mode = mode
         switch mode {
         case .display: showDisplays()
         case .window: startHovering()
+        case .area: area.show(onStart: { [weak self] t, l in self?.start(t, l) }, onCancel: onCancel)
         }
     }
 
     func hideAll() {
+        area.hide()
         displayPanels.forEach { $0.orderOut(nil) }
         displayPanels = []
         hoverTimer?.invalidate()
@@ -487,7 +524,7 @@ private struct OverlayView: View {
 
 /// Always solid red: the overlay panel never becomes key, and standard button styles draw
 /// themselves faded in inactive windows. Lifts on hover, presses in.
-private struct SolidRedButtonStyle: ButtonStyle {
+struct SolidRedButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         SolidRedBody(configuration: configuration)
     }
@@ -516,7 +553,7 @@ private struct SolidRedBody: View {
 }
 
 /// Accepts the first click, so Start Recording works without first activating Glide.
-private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 

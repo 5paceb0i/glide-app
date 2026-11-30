@@ -237,19 +237,24 @@ struct AudioInspector: View {
                         Button {
                             withAnimation(Theme.hoverAnimation) { model.setVolume(v == 0 ? 1 : 0, for: t.kind, interactive: false) }
                         } label: {
-                            Image(systemName: v == 0 ? "speaker.slash.fill" : "speaker.fill")
+                            Image(systemName: v == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
                         }
                         .buttonStyle(IconButtonStyle(active: v == 0))
                         .help(v == 0 ? "Unmute" : "Mute")
                     }
                     SettingSlider(title: "Volume", value: Binding(get: { v }, set: { nv in
                         model.beginInteractive()
-                        model.setVolume(nv, for: t.kind, interactive: true)
-                    }), range: 0...1, format: "%.0f%%", scale: 100, onEditingChanged: { editing in
+                        // Snaps to 100 % on the way past it.
+                        model.setVolume(abs(nv - 1) < 0.04 ? 1 : nv, for: t.kind, interactive: true)
+                    }), range: 0...ProjectEdits.maxVolume, format: "%.0f%%", scale: 100, onEditingChanged: { editing in
                         if !editing { model.endInteractive() }
                     })
+                    if v > 1 {
+                        Hint("Boosted. Loud peaks are softened so they don't distort.")
+                    }
                 }
             }
+            Hint("Glide levels each recording to a clear speaking volume (about −16 LUFS, the usual level for online video). 100 % is that level.")
             if model.speed != 1 {
                 Hint("Sped-up audio keeps its pitch.")
             }

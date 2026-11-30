@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import CoreMedia
 import ScreenCaptureKit
@@ -36,6 +37,8 @@ public final class RecordingSession {
     private var mic: MicRecorder?
     private var webcam: WebcamRecorder?
     private var windowTracker: WindowFrameTracker?
+    /// Area recordings: the recorded rectangle (global points). Mapped like a window that never moves.
+    private var areaFrame: CGRect?
     /// Window recordings: the display the window is captured from, and the current crop.
     private var captureDisplayFrame = CGRect.zero
     private var sourceRect: CGRect?
@@ -43,16 +46,39 @@ public final class RecordingSession {
     private var fps = 60.0
     private var sourceInfo = CaptureSourceInfo(kind: "display")
 
+    /// The webcam's capture session while recording (for a live preview), else nil.
+    public var webcamSession: AVCaptureSession? { webcam?.session }
+
     public init(projectURL: URL, options: RecordingOptions = RecordingOptions()) {
         self.projectURL = projectURL
         self.options = options
     }
 
-    public static func defaultProjectURL(date: Date = Date()) -> URL {
+    /// ~/Movies/Glide/<name>.glide, named after what's recorded (window title or display name) and
+    /// when, e.g. "github.com — Pull requests · GitHub — 2026-11-28 15.32". " (2)", " (3)"… keep it unique.
+    public static func defaultProjectURL(source: String?, date: Date = Date()) -> URL {
+        let folder = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0].appendingPathComponent("Glide")
+        let base = projectName(source: source, date: date)
+        var url = folder.appendingPathComponent(base + ".glide", isDirectory: true)
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appendingPathComponent("\(base) (\(n)).glide", isDirectory: true)
+            n += 1
+        }
+        return url
+    }
+
+    /// Longest source part of a generated project name; the end (e.g. a long tab title) is cut.
+    public static let maxSourceLength = 50
+
+    /// "<source> — yyyy-MM-dd HH.mm": the source made safe for a file name and cut to
+    /// `maxSourceLength`, or "Recording" when there is none.
+    public static func projectName(source: String?, date: Date) -> String {
         let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0]
-        return movies.appendingPathComponent("Glide/Recording \(f.string(from: date)).glide", isDirectory: true)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH.mm"
+        let s = GlideProject.safeName(source ?? "", maxLength: maxSourceLength)
+        return "\(s.isEmpty ? "Recording" : s) — \(f.string(from: date))"
     }
 
     public func start() async throws {
@@ -63,7 +89,29 @@ public final class RecordingSession {
         let ownApps = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         var filter: SCContentFilter
         var window: SCWindow?
-        if case .window(let id) = options.target {
+        if case .area(let area) = options.target {
+            guard let display = content.displays.first(where: { $0.displayID == area.display }) else {
+                throw GlideError.message("The display of the area you chose is no longer connected. Pick the area again.")
+            }
+            displayID = display.displayID
+            filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
+            let s = Double(filter.pointPixelScale)
+            scale = s
+            captureDisplayFrame = CGDisplayBounds(display.displayID)
+            // Inside the display, on its pixel grid.
+            var r = area.rect.intersection(captureDisplayFrame)
+            guard r.width >= 16, r.height >= 16 else {
+                throw GlideError.message("The area is outside its display. Pick the area again.")
+            }
+            r = CGRect(x: (Double(r.minX) * s).rounded() / s, y: (Double(r.minY) * s).rounded() / s,
+                       width: Double(r.width), height: Double(r.height))
+            pixelSize = (Self.even(Double(r.width) * s), Self.even(Double(r.height) * s))
+            displayFrame = r
+            areaFrame = r
+            sourceRect = windowSourceRect(r)
+            let names = await MainActor.run { CaptureChoices.displayNames() }
+            sourceInfo = CaptureSourceInfo(kind: "area", name: names[displayID])
+        } else if case .window(let id) = options.target {
             guard let w = content.windows.first(where: { $0.windowID == id }) else {
                 throw GlideError.message("The window you chose is no longer open. Pick it again.")
             }
@@ -205,7 +253,7 @@ public final class RecordingSession {
             throw error
         }
         events.stop()
-        let windowFrames = windowTracker?.stop()
+        let windowFrames = windowTracker?.stop() ?? areaFrame.map { [(host: 0, rect: $0)] }
         mic?.stop()
         let webcamStart = await webcam?.stop()
         if let cursors { await MainActor.run { cursors.stop() } }

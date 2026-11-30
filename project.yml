@@ -49,6 +49,7 @@ targets:
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Glide records your microphone when you turn it on for a recording."
         INFOPLIST_KEY_NSCameraUsageDescription: "Glide records your camera when you turn on the webcam for a recording."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Glide turns the speech in your recordings into captions, on this Mac."
         MARKETING_VERSION: "0.2"
         CURRENT_PROJECT_VERSION: "3"
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"

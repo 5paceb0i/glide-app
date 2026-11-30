@@ -25,6 +25,9 @@ final class PreviewController: NSObject, ObservableObject {
     private var loadID = UUID()
     /// Composition track IDs of the audio tracks, for live volume changes.
     private var audioTrackIDs: [String: CMPersistentTrackID] = [:]
+    /// Levelling gains of the audio tracks, by kind.
+    private var audioGains: [String: Double] = [:]
+    private var edits = ProjectEdits()
 
     var duration: Double { renderer?.project.manifest.duration ?? 0 }
     var range: (start: Double, end: Double) { renderer?.outputRange ?? (0, 0) }
@@ -34,13 +37,16 @@ final class PreviewController: NSObject, ObservableObject {
     var outputTime: Double { (currentTime - range.start) / speed }
     var outputDuration: Double { (range.end - range.start) / speed }
 
-    func load(project: GlideProject, settings: RenderSettings) {
+    /// Loads `project`; the playhead starts at `time` (recording seconds) or the trim start.
+    func load(project: GlideProject, settings: RenderSettings, at time: Double? = nil) {
         pause()
         let id = UUID()
         loadID = id
         isLoaded = false
         loadError = nil
         renderer = nil
+        audioGains = ProjectAudio.gains(project.manifest)
+        edits = project.edits
         Task {
             do {
                 // With audio: a composition of the screen video and the audio tracks (item time = recording time).
@@ -50,7 +56,7 @@ final class PreviewController: NSObject, ObservableObject {
                 if let audio {
                     let item = AVPlayerItem(asset: audio.asset)
                     item.audioTimePitchAlgorithm = .spectral
-                    item.audioMix = ProjectAudio.audioMix(edits: project.edits, trackIDs: audio.trackIDs)
+                    item.audioMix = ProjectAudio.audioMix(edits: self.edits, gains: self.audioGains, trackIDs: audio.trackIDs)
                     source = PlayerFrameSource(item: item, muted: false)
                     self.audioTrackIDs = audio.trackIDs
                 } else {
@@ -72,7 +78,7 @@ final class PreviewController: NSObject, ObservableObject {
                 self.webcam = webcam
                 self.renderer = r
                 self.isLoaded = true
-                self.seek(to: r.outputRange.start)
+                self.seek(to: time ?? r.outputRange.start)
             } catch {
                 guard self.loadID == id else { return }
                 self.loadError = "\(error)"
@@ -95,12 +101,31 @@ final class PreviewController: NSObject, ObservableObject {
         renderer.update(settings: settings, edits: edits)
         revision += 1
         if isPlaying, let source, source.player.rate != Float(speed) { source.player.rate = Float(speed) }
-        if let edits, !audioTrackIDs.isEmpty {
-            source?.player.currentItem?.audioMix = ProjectAudio.audioMix(edits: edits, trackIDs: audioTrackIDs)
+        if let edits {
+            self.edits = edits
+            applyAudioMix()
         }
         // Keep the playhead inside the (possibly new) trim range.
         let r = renderer.outputRange
         if currentTime < r.start || currentTime > r.end { seek(to: min(max(currentTime, r.start), r.end)) }
+        requestDraw()
+    }
+
+    /// New levelling gains (measured after the project opened).
+    func setAudioGains(_ gains: [String: Double]) {
+        audioGains = gains
+        applyAudioMix()
+    }
+
+    private func applyAudioMix() {
+        guard !audioTrackIDs.isEmpty else { return }
+        source?.player.currentItem?.audioMix = ProjectAudio.audioMix(edits: edits, gains: audioGains, trackIDs: audioTrackIDs)
+    }
+
+    /// Shows the captions of `transcript` (nil = none).
+    func setTranscript(_ transcript: Transcript?) {
+        renderer?.setTranscript(transcript)
+        revision += 1
         requestDraw()
     }
 

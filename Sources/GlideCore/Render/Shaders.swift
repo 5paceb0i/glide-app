@@ -31,6 +31,8 @@ struct Uniforms {
     float4 camUV;       // crop: u0, v0, du, dv (du < 0 = mirrored)
     float4 keyRect;     // keystroke pill x, y, w, h (output px)
     float4 keyInfo;     // enabled, opacity
+    float4 capRect;     // caption x, y, w, h (output px)
+    float4 capInfo;     // enabled, opacity
 };
 
 struct SubSample {
@@ -165,6 +167,7 @@ fragment float4 glideFragment(VOut in [[stage_in]],
                               texture2d<float> bgTex [[texture(2)]],
                               texture2d<float> camTex [[texture(3)]],
                               texture2d<float> keyTex [[texture(4)]],
+                              texture2d<float> capTex [[texture(5)]],
                               sampler screenSampler [[sampler(0)]],
                               sampler mipSampler [[sampler(1)]]) {
     float2 p = in.pos.xy;
@@ -274,6 +277,16 @@ fragment float4 glideFragment(VOut in [[stage_in]],
             float lod = log2(max(u.camRect.z > 0.0 ? abs(u.camUV.z) * float(camTex.get_width()) / u.camRect.z : 1.0, 1.0));
             float3 cc = camTex.sample(mipSampler, uv, level(lod)).rgb;
             col = mix(col, cc, ccov);
+        }
+    }
+
+    // Caption (premultiplied, like the keystroke pill), over the video.
+    if (u.capInfo.x > 0.5) {
+        float2 q = (p - u.capRect.xy) / u.capRect.zw;
+        if (all(q >= 0.0) && all(q <= 1.0)) {
+            float4 kc = capTex.sample(mipSampler, q);
+            float a = kc.a * u.capInfo.y;
+            if (kc.a > 0.0) col = mix(col, srgbToLinear(clamp(kc.rgb / kc.a, 0.0, 1.0)), a);
         }
     }
 

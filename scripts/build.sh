@@ -12,6 +12,6 @@ xcodebuild -project Glide.xcodeproj -scheme Glide -configuration "$CONFIG" -deri
 # app to macOS as the installed one: Screen Recording, camera and microphone stay granted.
 SELF_SIGNED="Glide Self-Signed"
 APP=build/Build/Products/$CONFIG/Glide.app
-if [[ $ACTION == build && -d $APP ]] && security find-identity -v -p codesigning | grep -q "\"$SELF_SIGNED\""; then
+if [[ ( $ACTION == build || $ACTION == test ) && -d $APP ]] && security find-identity -v -p codesigning | grep -q "\"$SELF_SIGNED\""; then
     scripts/sign-app.sh "$APP" "$SELF_SIGNED" --keep-entitlements >/dev/null 2>&1 && echo "Signed $APP with \"$SELF_SIGNED\"" || echo "error: re-signing $APP failed"
 fi

@@ -92,3 +92,47 @@ final class WindowCaptureTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(RecordingOptions.self, from: Data(old.utf8)).target)
     }
 }
+
+final class ProjectNameTests: XCTestCase {
+    private let date = DateComponents(calendar: .current, year: 2026, month: 11, day: 28, hour: 15, minute: 32).date!
+
+    func testNamedAfterSourceAndTime() {
+        XCTAssertEqual(RecordingSession.projectName(source: "Pull requests · GitHub", date: date), "Pull requests · GitHub — 2026-11-28 15.32")
+        XCTAssertEqual(RecordingSession.projectName(source: "Built-in Retina Display", date: date), "Built-in Retina Display — 2026-11-28 15.32")
+        XCTAssertEqual(RecordingSession.projectName(source: nil, date: date), "Recording — 2026-11-28 15.32")
+        XCTAssertEqual(RecordingSession.projectName(source: "  ", date: date), "Recording — 2026-11-28 15.32")
+    }
+
+    func testUnsafeCharactersAndLongTitles() {
+        XCTAssertEqual(RecordingSession.projectName(source: "a/b: c\nd", date: date), "a-b- c d — 2026-11-28 15.32")
+        XCTAssertEqual(RecordingSession.projectName(source: ".hidden", date: date), "hidden — 2026-11-28 15.32")
+        let long = RecordingSession.projectName(source: "Google Chrome — github.com — " + String(repeating: "x", count: 100), date: date)
+        XCTAssertEqual(long, "Google Chrome — github.com — " + String(repeating: "x", count: 20) + "… — 2026-11-28 15.32")
+    }
+
+    func testRename() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let a = dir.appendingPathComponent("a.glide"), b = dir.appendingPathComponent("Other.glide")
+        try FileManager.default.createDirectory(at: a, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: b, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let renamed = try GlideProject.rename(at: a, to: "  My demo: take 2  ")
+        XCTAssertEqual(renamed.lastPathComponent, "My demo- take 2.glide")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: renamed.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: a.path))
+        XCTAssertThrowsError(try GlideProject.rename(at: renamed, to: "Other"))
+        XCTAssertThrowsError(try GlideProject.rename(at: renamed, to: "   "))
+        // Changing only the capitalisation is allowed.
+        let recased = try GlideProject.rename(at: renamed, to: "my demo- take 2")
+        XCTAssertEqual(recased.lastPathComponent, "my demo- take 2.glide")
+    }
+}
+
+final class WebPageTests: XCTestCase {
+    func testDisplayHost() {
+        XCTAssertEqual(WebPage.displayHost(URL(string: "https://www.github.com/a/b?c=1")!), "github.com")
+        XCTAssertEqual(WebPage.displayHost(URL(string: "http://Docs.Example.org")!), "docs.example.org")
+        XCTAssertNil(WebPage.displayHost(URL(string: "file:///Users/me/a.txt")!))
+        XCTAssertNil(WebPage.displayHost(URL(string: "about:blank")!))
+    }
+}

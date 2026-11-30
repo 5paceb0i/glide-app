@@ -6,6 +6,24 @@ import ScreenCaptureKit
 public enum CaptureTarget: Codable, Hashable {
     case display(UInt32)
     case window(UInt32)
+    /// A fixed rectangle of one display.
+    case area(CaptureArea)
+}
+
+/// A rectangle of a display to record, in global points (top-left origin, as `CGDisplayBounds`).
+public struct CaptureArea: Codable, Hashable {
+    public var display: UInt32
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(display: UInt32, rect: CGRect) {
+        self.display = display
+        x = Double(rect.minX); y = Double(rect.minY); width = Double(rect.width); height = Double(rect.height)
+    }
+
+    public var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
 }
 
 /// Stored in the manifest: what was recorded.

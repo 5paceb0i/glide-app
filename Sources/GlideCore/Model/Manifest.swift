@@ -59,6 +59,8 @@ public struct MediaTrack: Codable, Equatable {
     /// Recording time (seconds relative to the first screen frame) of the file's time 0.
     public var startTime: Double
     public var deviceName: String?
+    /// Levelling gain (see `AudioLevel`), measured once after recording; nil = not measured yet.
+    public var gain: Double? = nil
 
     public init(kind: String, file: String, startTime: Double, deviceName: String? = nil) {
         self.kind = kind; self.file = file; self.startTime = startTime; self.deviceName = deviceName

@@ -36,6 +36,19 @@ public struct RenderSettings: Codable, Equatable {
     /// "dark" | "light"
     public var keystrokeStyle = "light"
 
+    // Captions (shown once a transcript has been generated)
+    public var showCaptions = true
+    /// "bottom" | "top"
+    public var captionPosition = "bottom"
+    /// Size multiplier of the caption text.
+    public var captionSize = 1.0
+    /// "dark" | "light"
+    public var captionStyle = "dark"
+    /// Colour the word being spoken.
+    public var captionHighlight = true
+    /// Save a .srt captions file next to exported videos.
+    public var captionsFile = true
+
     // MARK: Auto zoom
     public var autoZoom = true
     /// Zooms magnify the whole canvas (background, frame and recording) instead of the recording

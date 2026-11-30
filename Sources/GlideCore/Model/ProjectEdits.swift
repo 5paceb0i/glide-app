@@ -11,7 +11,8 @@ public struct ProjectEdits: Codable, Equatable {
     /// Playback speed of the clip (`nil` = 1×). Zoom times stay in recording time, so zooms stay
     /// attached to the content they frame; the camera is planned on the sped-up timeline.
     public var speed: Double? = nil
-    /// Audio track volumes 0…1 by kind ("system", "mic"); missing = 1.
+    /// Audio track volumes 0…`maxVolume` by kind ("system", "mic"); missing = 1. Relative to the
+    /// track's levelling gain (`MediaTrack.gain`): 1 = the automatic level.
     public var volumes: [String: Double]? = nil
     /// Crop of the recording in video pixels (`nil` = the whole recording).
     public var crop: PixelRect? = nil
@@ -25,11 +26,14 @@ public struct ProjectEdits: Codable, Equatable {
         self.crop = crop
     }
 
-    public func volume(_ kind: String) -> Double { min(max(volumes?[kind] ?? 1, 0), 1) }
+    /// Highest volume: 300 % of the levelled track (soft-limited so it doesn't clip).
+    public static let maxVolume = 3.0
+
+    public func volume(_ kind: String) -> Double { min(max(volumes?[kind] ?? 1, 0), Self.maxVolume) }
 
     public mutating func setVolume(_ v: Double, for kind: String) {
         var m = volumes ?? [:]
-        m[kind] = abs(v - 1) < 1e-6 ? nil : min(max(v, 0), 1)
+        m[kind] = abs(v - 1) < 1e-6 ? nil : min(max(v, 0), Self.maxVolume)
         volumes = m.isEmpty ? nil : m
     }
 

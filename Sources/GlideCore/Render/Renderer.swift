@@ -49,6 +49,8 @@ private struct Uniforms {
     var camUV = SIMD4<Float>.zero
     var keyRect = SIMD4<Float>.zero
     var keyInfo = SIMD4<Float>.zero
+    var capRect = SIMD4<Float>.zero
+    var capInfo = SIMD4<Float>.zero
 }
 
 private struct SubSample {
@@ -96,6 +98,9 @@ public final class Renderer {
     /// Keystroke overlay pills (recording time) and their textures by label/size/style.
     private var keyItems: [Keystrokes.Item] = []
     private var keyTextures: [String: MTLTexture] = [:]
+    /// Caption cues (recording time) and their textures by cue/word/size/style.
+    private var cues: [Captions.Cue] = []
+    private var capTextures: [String: MTLTexture] = [:]
     private let maxSamples = 64
 
     /// `source == nil` → sequential file readers starting at the trim start (export), for the screen
@@ -131,6 +136,7 @@ public final class Renderer {
         plan = project.plan(settings: settings)
         keyItems = Keystrokes.items(keys: project.events.keys, shortcutsOnly: settings.keystrokeShortcutsOnly,
                                     speed: project.edits.playbackSpeed)
+        cues = Captions.cues(words: project.transcript?.words ?? [], speed: project.edits.playbackSpeed)
 
         let library = try await device.makeLibrary(source: glideShaderSource, options: nil)
         let pd = MTLRenderPipelineDescriptor()
@@ -176,7 +182,19 @@ public final class Renderer {
         if let edits { project.edits = edits }
         plan = project.plan(settings: self.settings)
         keyItems = Keystrokes.items(keys: project.events.keys, shortcutsOnly: self.settings.keystrokeShortcutsOnly, speed: speed)
+        if edits != nil { updateCues() }
         loadBackgroundImageIfNeeded()
+    }
+
+    /// Replaces the captions' transcript (nil = no captions).
+    public func setTranscript(_ transcript: Transcript?) {
+        project.transcript = transcript
+        updateCues()
+    }
+
+    private func updateCues() {
+        let new = Captions.cues(words: project.transcript?.words ?? [], speed: speed)
+        if new != cues { cues = new; capTextures.removeAll() }
     }
 
     private func loadBackgroundImageIfNeeded() {
@@ -482,6 +500,34 @@ public final class Renderer {
             u.camUV = SIMD4(Float(u0), Float((1 - dv) / 2), Float(du), Float(dv))
         }
 
+        // Caption, centred near the bottom (or top) edge; the keystroke pill moves clear of it.
+        var capTex: MTLTexture?
+        var capSpace = (top: 0.0, bottom: 0.0)
+        if settings.showCaptions, let st = Captions.state(at: t, cues: cues, speed: speed), st.alpha > 0.002 {
+            let fontPx = (44 * ls * settings.captionSize).rounded()
+            let light = settings.captionStyle == "light"
+            let hl = settings.captionHighlight ? st.word : -1
+            let maxW = (0.86 * W).rounded()
+            let cacheKey = "\(st.index)|\(hl)|\(fontPx)|\(light)|\(maxW)"
+            if capTextures[cacheKey] == nil {
+                if capTextures.count > 64 { capTextures.removeAll() }
+                capTextures[cacheKey] = CaptionImage.makeTexture(words: cues[st.index].words.map(\.text), spoken: hl >= 0 ? hl : nil,
+                                                                 fontPx: fontPx, maxWidth: maxW, light: light, device: device)
+            }
+            if let tex = capTextures[cacheKey] {
+                let w = Double(tex.width), h = Double(tex.height)
+                let pad = CaptionImage.shadowPad * fontPx
+                let edge = 0.05 * min(W, H) - pad // gap between the canvas edge and the pill
+                let top = settings.captionPosition == "top"
+                let y = top ? edge : H - edge - h
+                u.capRect = SIMD4(Float((W - w) / 2), Float(y), Float(w), Float(h))
+                u.capInfo = SIMD4(1, Float(st.alpha), 0, 0)
+                capTex = tex
+                let used = (edge + h - pad) * st.alpha // canvas edge to the pill's far side
+                if top { capSpace.top = used } else { capSpace.bottom = used }
+            }
+        }
+
         // Keystroke pill, centred at the bottom (or top), popping in and fading out.
         var keyTex: MTLTexture?
         if settings.showKeystrokes, let st = Keystrokes.state(at: t, items: keyItems, speed: speed), st.alpha > 0.002 {
@@ -498,7 +544,11 @@ public final class Renderer {
                 // shadow padding of 0.9 × font size around the pill.
                 let edge = 0.035 * min(W, H) - 0.9 * fontPx
                 let half = Double(tex.height) / 2
-                let cy = settings.keystrokePosition == "top" ? edge + half : H - edge - half
+                let gap = 0.015 * min(W, H)
+                let above = settings.keystrokePosition == "top" ? capSpace.top : capSpace.bottom
+                // The pill's visible edge sits 0.035 × the short side from the canvas edge; above a caption, it clears it by `gap`.
+                let shift = above > 0 ? above + gap - 0.035 * min(W, H) : 0
+                let cy = settings.keystrokePosition == "top" ? edge + half + max(shift, 0) : H - edge - half - max(shift, 0)
                 let cx = W / 2
                 u.keyRect = SIMD4(Float(cx - w / 2), Float(cy - h / 2), Float(w), Float(h))
                 u.keyInfo = SIMD4(1, Float(st.alpha), 0, 0)
@@ -519,6 +569,7 @@ public final class Renderer {
         enc.setFragmentTexture(bg ?? placeholderTexture, index: 2)
         enc.setFragmentTexture(cam ?? placeholderTexture, index: 3)
         enc.setFragmentTexture(keyTex ?? placeholderTexture, index: 4)
+        enc.setFragmentTexture(capTex ?? placeholderTexture, index: 5)
         enc.setFragmentSamplerState(screenSampler, index: 0)
         enc.setFragmentSamplerState(mipSampler, index: 1)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)

@@ -28,6 +28,18 @@ enum RecentProjects {
         save(Array(stored.prefix(limit)))
     }
 
+    /// Keeps a renamed project's place in the list.
+    static func noteMoved(from old: URL, to new: URL) {
+        let oldPath = old.standardizedFileURL.path
+        save(load().map { $0.0 == oldPath ? (new.standardizedFileURL.path, $0.1) : $0 })
+    }
+
+    /// Drops a deleted project from the list.
+    static func forget(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        save(load().filter { $0.0 != path })
+    }
+
     /// The most recent `count` projects that still exist on disk.
     static func list(_ count: Int) -> [Entry] {
         let fm = FileManager.default
@@ -77,6 +89,8 @@ struct RecentProjectsTable: View {
     // Loaded up front: `onAppear` never fires on a view with no content, so an empty-until-loaded
     // table would never load.
     @State private var entries: [RecentProjects.Entry] = RecentProjects.list(6)
+    @State private var renaming: RecentProjects.Entry?
+    @State private var newName = ""
 
     var body: some View {
         VStack {
@@ -93,10 +107,22 @@ struct RecentProjectsTable: View {
                     Rectangle().fill(Theme.border).frame(height: 1)
                     ForEach(entries) { e in
                         RecentRow(entry: e) { open(e) }
+                            .contextMenu {
+                                Button("Rename…") { renaming = e; newName = e.name }
+                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([e.url]) }
+                            }
                     }
                 }
                 .frame(width: 440)
             }
+        }
+        .alert("Rename Project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Rename") {
+                if let e = renaming, model.renameProject(at: e.url, to: newName) { entries = RecentProjects.list(6) }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
         }
     }
 

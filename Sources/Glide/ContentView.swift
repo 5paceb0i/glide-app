@@ -41,6 +41,7 @@ struct ContentView: View {
         .background(WindowAccessor { model.attachMainWindow($0) })
         .sheet(isPresented: $model.showExportSheet) { ExportSheet().environmentObject(model).tint(Theme.accent) }
         .sheet(isPresented: $model.showCropSheet) { CropSheet().environmentObject(model).tint(Theme.accent) }
+        .sheet(isPresented: $model.showProjectsSheet) { ProjectsSheet().environmentObject(model).tint(Theme.accent) }
         .onAppear {
             model.refreshPermissions()
             model.openMainWindowAction = { openWindow(id: "main") }
@@ -180,17 +181,12 @@ private struct WindowToolbar: ToolbarContent {
                 .buttonStyle(GlideButtonStyle(kind: .ghost))
                 .disabled(model.isBusy)
                 .help("Open a .glide project (⌘O)")
+
+            if model.project != nil { DeleteProjectButton() }
         }
         ToolbarItem(placement: .principal) {
             if let p = model.project {
-                HStack(spacing: 6) {
-                    Image(systemName: "film").foregroundStyle(Theme.textMuted)
-                    Text(p.url.deletingPathExtension().lastPathComponent)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .font(.system(size: 12.5, weight: .regular))
-                .frame(maxWidth: 320)
+                ProjectTitle(url: p.url)
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {
@@ -201,6 +197,158 @@ private struct WindowToolbar: ToolbarContent {
                 ExportButtons()
             }
         }
+    }
+}
+
+/// Deletes the open project permanently, after asking in a sheet styled like the export sheet.
+private struct DeleteProjectButton: View {
+    @EnvironmentObject var model: AppModel
+    @State private var confirming = false
+
+    var body: some View {
+        Button { confirming = true } label: { Image(systemName: "trash") }
+            .buttonStyle(IconButtonStyle(size: 30))
+            .disabled(model.isBusy)
+            .help("Delete this project")
+            .sheet(isPresented: $confirming) {
+                DeleteProjectSheet(name: model.project?.url.deletingPathExtension().lastPathComponent ?? "this project")
+                    .environmentObject(model)
+                    .tint(Theme.accent)
+            }
+    }
+}
+
+private struct DeleteProjectSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "trash")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.record)
+                    .frame(width: 34, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Theme.record.opacity(0.15)))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Delete project?").font(.system(size: 15, weight: .medium))
+                    Text(name)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textMuted)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+            }
+            Text("The recording and all its edits are deleted permanently. This can't be undone. Exported videos are kept.")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Theme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 8)
+
+            VStack(spacing: 12) {
+                Rectangle().fill(Theme.border).frame(height: 1)
+                    .padding(.horizontal, -22)
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("Cancel") { dismiss() }
+                        .buttonStyle(GlideButtonStyle(kind: .secondary, size: .large))
+                        .keyboardShortcut(.cancelAction)
+                    Button {
+                        dismiss()
+                        model.deleteCurrentProject()
+                    } label: { Label("Delete", systemImage: "trash") }
+                        .buttonStyle(GlideButtonStyle(kind: .danger, size: .large))
+                }
+            }
+        }
+        .padding([.horizontal, .top], 22)
+        .padding(.bottom, 12)
+        .frame(width: 400)
+        .background(Theme.surface)
+        .focusEffectDisabled()
+    }
+}
+
+/// The open project's name in the toolbar; click it to rename the project (↩ saves, ⎋ cancels).
+private struct ProjectTitle: View {
+    @EnvironmentObject var model: AppModel
+    let url: URL
+    @State private var editing = false
+    @State private var text = ""
+    @State private var hovering = false
+    @State private var clickMonitor: Any?
+    @FocusState private var focused: Bool
+
+    private var name: String { url.deletingPathExtension().lastPathComponent }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "film").foregroundStyle(Theme.textMuted)
+            if editing {
+                TextField("Project name", text: $text)
+                    .textFieldStyle(.plain)
+                    .focused($focused)
+                    .onSubmit(commit)
+                    .onExitCommand { stop() }
+                    .onChange(of: focused) { _, f in if !f && editing { commit() } }
+                    .frame(width: 300)
+            } else {
+                Text(name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Image(systemName: "pencil")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Theme.textMuted)
+                    .opacity(hovering ? 1 : 0)
+            }
+        }
+        .font(.system(size: 12.5, weight: .regular))
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .background(RoundedRectangle(cornerRadius: 6).fill(editing ? Theme.raised : hovering ? Theme.hover : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(editing ? Theme.accent : .clear))
+        .frame(maxWidth: 340)
+        .contentShape(Rectangle())
+        .onTapGesture { if !editing { start() } }
+        .hoverState($hovering)
+        .help(editing ? "" : "Click to rename the project")
+        .onChange(of: url) { _, _ in stop() }
+        .onDisappear { stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in commit() }
+    }
+
+    private func start() {
+        guard !model.isBusy else { return }
+        text = name
+        editing = true
+        model.editingText = true
+        DispatchQueue.main.async { focused = true }
+        // A click anywhere but the text field (elsewhere in the window, or another window) saves and
+        // ends editing. Clicks on non-focusable views don't take focus, so watch them directly.
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { e in
+            let inField: Bool = {
+                guard let root = e.window?.contentView?.superview, let hit = root.hitTest(e.locationInWindow) else { return false }
+                return hit is NSText || hit is NSTextField || hit.superview is NSTextField
+            }()
+            if !inField { DispatchQueue.main.async { commit() } }
+            return e
+        }
+    }
+
+    /// Leaves editing without renaming.
+    private func stop() {
+        editing = false
+        focused = false
+        model.editingText = false
+        if let m = clickMonitor { NSEvent.removeMonitor(m); clickMonitor = nil }
+    }
+
+    private func commit() {
+        guard editing else { return }
+        let new = text.trimmingCharacters(in: .whitespaces)
+        stop()
+        if !new.isEmpty && new != name { model.renameProject(at: url, to: new) }
     }
 }
 
@@ -459,6 +607,7 @@ private struct PreviewArea: View {
 
 struct TransportBar: View {
     @ObservedObject var preview: PreviewController
+    @EnvironmentObject var model: AppModel
     @State private var hoveringPlay = false
 
     var body: some View {
@@ -480,7 +629,7 @@ struct TransportBar: View {
                 .buttonStyle(.plain)
                 .hoverState($hoveringPlay)
                 .pointerCursor()
-                .keyboardShortcut(.space, modifiers: [])
+                .keyboardShortcut(model.editingText ? nil : KeyboardShortcut(.space, modifiers: []))
                 .disabled(!preview.isLoaded)
                 .help(preview.isPlaying ? "Pause (Space)" : "Play (Space)")
                 Button { preview.skip(by: 5) } label: { Image(systemName: "forward.fill") }

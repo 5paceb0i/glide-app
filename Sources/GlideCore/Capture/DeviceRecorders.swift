@@ -22,6 +22,9 @@ public enum CaptureDevices {
     public static var defaultMicrophoneID: String? { AVCaptureDevice.default(for: .audio)?.uniqueID }
     public static var defaultCameraID: String? { AVCaptureDevice.default(for: .video)?.uniqueID }
 
+    /// True for a (nearly) black camera frame, as cameras send while starting up. Expects 420v/420f.
+    public static func isWarmingUp(_ pb: CVPixelBuffer) -> Bool { WebcamRecorder.meanLuma(pb) < 24 }
+
     static func device(id: String?, type: AVMediaType) -> AVCaptureDevice? {
         if let id, let d = AVCaptureDevice(uniqueID: id) { return d }
         return AVCaptureDevice.default(for: type)
