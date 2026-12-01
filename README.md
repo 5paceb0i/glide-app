@@ -1,21 +1,58 @@
 # Glide
 
-Native macOS screen recorder with auto-zoom, a re-drawn smoothed cursor and motion blur.
-Records the raw screen (no cursor) + a host-clock event log, then renders deterministically.
-See `docs/SPEC.md` for the full spec and milestones.
+A free, open-source screen recorder for macOS that makes your recordings look edited: it zooms in on
+your clicks, smooths your cursor and adds motion blur, automatically.
 
-## Build
+![A recording made with Glide](site/media/hero.jpg)
+
+**[Download Glide](https://github.com/5paceb0i/glide-app/releases/latest/download/Glide.dmg)** ·
+[Website](https://5paceb0i.github.io/glide-app/) · Requires macOS 14 or later
+
+## Features
+
+- **Automatic zoom**: every click becomes a smooth zoom that eases back out. Move, resize or delete any zoom on the timeline.
+- **Smooth cursor**: the cursor is redrawn on a spring so it glides, and can be made bigger.
+- **Follow and motion blur**: while zoomed in, the view pans with your cursor, with real motion blur on fast moves.
+- **Keystrokes on screen**: shortcuts you press show as keycaps.
+- **Captions**: on-device speech recognition turns what you say into captions, with an `.srt` saved alongside each export.
+- **Screen, window or area**: record a whole display, one window, or a rectangle you draw.
+- **Camera and audio**: webcam bubble, system audio and microphone on separate tracks, levelled automatically.
+- **Backgrounds**: wallpapers, mesh gradients or your own image, with padding, corners and shadow.
+- **Editing**: trim, speed up (to 3×), crop, undo anything. Every setting stays editable.
+- **Export**: MP4 up to 4K60 in H.264 or HEVC, or copy the video straight to the clipboard.
+- **Private**: everything stays on your Mac. No account, no uploads, no tracking.
+
+## Install
+
+Open `Glide.dmg` and drag Glide to Applications. Glide isn't signed with an Apple Developer ID, so the first time
+you open it macOS blocks it: go to **System Settings › Privacy & Security** and click **Open Anyway**. You only do
+this once; after that Glide updates itself. [Step-by-step instructions](https://5paceb0i.github.io/glide-app/#install).
+
+## Building from source
 
 ```sh
 brew install xcodegen           # once
+scripts/make-signing-cert.sh    # once: a local signing certificate, so permissions survive rebuilds
 scripts/build.sh build Release  # generates Glide.xcodeproj, builds everything into build/
 scripts/build.sh test Debug     # unit tests
+open build/Build/Products/Release/Glide.app
 ```
 
 `scripts/build.sh` uses `/Applications/Xcode.app` via `DEVELOPER_DIR`, so `xcode-select` doesn't need changing.
-Signing uses the Apple Development certificate (team U5TQP4NBP3) so macOS permissions survive rebuilds.
+It signs the app with the **Glide Self-Signed** certificate when it exists, so Screen Recording and other
+permissions stay granted between builds.
 
-## Try the renderer without recording
+### How it works
+
+Glide doesn't bake effects in while recording. It records the raw screen (without the cursor) plus a
+host-clock log of mouse and keyboard events, and saves both in a `.glide` project folder
+(`~/Movies/Glide/`). Zooms, the cursor, captions and everything else are planned from the event log and
+rendered deterministically with Metal, so every edit (kept in `edits.json`) can be changed later.
+See [`docs/SPEC.md`](docs/SPEC.md) for the full design.
+
+### Try the renderer without recording
+
+The command-line tools render projects without the app, recording or permissions:
 
 ```sh
 B=build/Build/Products/Release
@@ -27,66 +64,23 @@ $B/glide-render out/fixture.glide --out out/4k.mp4 --preset 4k --codec hevc --se
 $B/glide-render out/fixture.glide --speed 2 --out out/fast.mp4               # clip speed (audio keeps its pitch)
 ```
 
-## A/V sync test
+`glide-render` honours a project's `edits.json` (and `--trim a,b`). The app opens the fixture too (**Open Project…**, ⌘O).
 
-```sh
-$B/glide-sync make out/sync.mp4      # white flash + 1 kHz beep every second, exactly aligned
-# Record in Glide (system audio / mic / webcam on) while playing out/sync.mp4 in QuickTime Player, then:
-$B/glide-sync analyze ~/Movies/Glide/<recording>.glide   # offsets of each audio track and the webcam vs the screen
-$B/glide-sync analyze out/export.mp4                      # beeps vs flashes in an exported video
-```
+### Layout
 
-## App
-
-`open build/Build/Products/Release/Glide.app`: grant Screen Recording + Accessibility, press Record,
-stop with ⌘⇧2 (or the menu bar item). Projects are saved to `~/Movies/Glide/*.glide` and open in the editor:
-
-- live preview (space = play/pause), click/drag the ruler to scrub
-- timeline: drag trim handles; drag zoom blocks to move, drag their edges to resize, double-click the zoom lane to add one,
-  select one to change its level / follow-cursor / position (or ⌫ to delete); ⌘Z / ⇧⌘Z undo/redo
-- click the clip to change its speed (1.1×–3×); audio tracks show as a waveform, with volume/mute in the side panel
-- toolbar toggles before recording: system audio (on), microphone, camera (hold for the device list)
-- **Export…** (⌘E) to a file, or **Copy Video** (⇧⌘C) to render and copy the MP4 to the clipboard
-
-Edits live in `edits.json` inside the project; `glide-render` honours them (and `--trim a,b`).
-**Open Project…** (⌘O) opens any `.glide` folder, including the fixture.
-
-## Releasing
-
-Glide ships as a DMG on [GitHub Releases](https://github.com/5paceb0i/glide-app/releases) and updates
-itself with [Sparkle](https://sparkle-project.org). It isn't signed with an Apple Developer ID, so on first launch
-macOS blocks it: open **System Settings › Privacy & Security** and click **Open Anyway** (once per install;
-updates don't ask again).
-
-One-time setup, on the Mac you release from:
-
-- `scripts/make-signing-cert.sh` creates the **Glide Self-Signed** certificate every release is signed with, so
-  updates keep the same identity and macOS permissions stay granted. Back it up (Keychain Access › My Certificates
-  › Export); a new one means users grant permissions again.
-- The Sparkle update key is already in your login keychain (public half in `Config/Glide-Info.plist`). Back it up
-  with `build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys -x sparkle-key.txt` and keep that file
-  private: without it you can't ship updates to existing installs.
-
-Each release:
-
-```sh
-scripts/release.sh 0.2      # bumps the version, builds dist/release/Glide-0.2.dmg and appcast.xml
-```
-
-then commit and tag `v0.2`, and publish a GitHub release for that tag with both files attached. Installed copies
-pick it up within a day, or straight away with **Glide › Check for Updates…**.
-
-For a local test of the install experience without releasing: `scripts/package.sh --quarantine`.
-
-The download page lives in `site/` and is published to https://5paceb0i.github.io/glide-app/ by
-`.github/workflows/pages.yml` whenever `site/` changes on `main`. Its Download button always fetches the newest
-release's DMG, so it needs no edits per release.
-
-## Layout
-
+- `Sources/Glide`: the SwiftUI app: recording bar and area selection, editor, timeline, inspector tabs, export, updates
 - `Sources/GlideCore/Model`: manifest, event log, `RenderSettings`, project I/O
+- `Sources/GlideCore/Capture`: ScreenCaptureKit (+ system audio), mic/webcam capture, CGEvent tap, cursor sprites, recording session
 - `Sources/GlideCore/Planner`: cursor smoothing, activity segmentation, camera springs (240 Hz tracks)
 - `Sources/GlideCore/Render`: Metal renderer (shader source in `Shaders.swift`), VFR source reader
+- `Sources/GlideCore/Captions`: on-device transcription and caption layout
 - `Sources/GlideCore/Export`: AVAssetWriter export, color tagging
-- `Sources/GlideCore/Capture`: ScreenCaptureKit (+ system audio), mic/webcam capture, CGEvent tap, cursor sprites, recording session
-- `Sources/GlideCore/Analysis`: A/V sync measurement (used by `glide-sync`)
+- `Sources/GlideCore/Analysis`: A/V sync measurement
+- `Sources/glide-render`, `glide-fixture`, `glide-sync`: command-line tools
+- `site/`: the website, published by `.github/workflows/pages.yml`
+
+## More
+
+- [`docs/SPEC.md`](docs/SPEC.md): design spec and milestones
+- [`docs/RELEASING.md`](docs/RELEASING.md): signing, Sparkle keys and publishing a release
+- [`docs/AV-SYNC.md`](docs/AV-SYNC.md): measuring audio/video sync
