@@ -57,9 +57,9 @@
   .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 600; font-size: 17px; }
   .brand:hover { text-decoration: none; }
   .brand img { width: 28px; height: 28px; }
-  nav { display: flex; gap: 22px; font-size: 14px; }
-  nav a { color: var(--muted); }
-  nav a:hover { color: var(--text); text-decoration: none; }
+  nav { display: flex; gap: 4px; font-size: 14px; }
+  nav a { color: #fff; padding: 6px 11px; border-radius: 8px; transition: background-color 0.15s ease; }
+  nav a:hover { color: #fff; background: rgba(255, 255, 255, 0.08); text-decoration: none; }
 
   /* Hero */
   .hero { position: relative; isolation: isolate; text-align: center; padding: 56px 0 24px; }
@@ -304,13 +304,14 @@
   .kicker::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px;
     border-radius: 50%; background: var(--violet); box-shadow: 0 0 8px var(--violet); }
 
-  /* Bento: 6 columns. Backgrounds is the big tile; export and copy stack beside it; timeline and
+  /* Bento: 6 columns. Backgrounds is the big tile; export and copy stack beside it; captions and
      camera share a row; three small tiles finish it. */
   .bento { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
   .tile { display: flex; flex-direction: column; grid-column: span 4; min-height: 200px; }
   .tile.small { grid-column: span 3; }
   .tile-bg { grid-column: span 8; }
-  .tile-timeline { grid-column: span 8; }
+  .tile-captions { grid-column: span 8; }
+  .tile-captions .well { flex: none; min-height: 0; aspect-ratio: 16 / 9; }
   .tile-text p { max-width: 460px; }
   /* Media tiles: the visual sits in its own rounded inset panel at the top, the text below it. */
   .tile.media { padding: 8px; }
@@ -325,28 +326,6 @@
   .tile-export .well { padding: 18px; }
   .tile-export .well img { display: block; width: 100%; max-width: 380px; height: auto; border-radius: 12px;
     border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
-  .tile-timeline .well { padding: 18px 20px; }
-  .tile-timeline .mini-timeline { width: 100%; margin-top: 0; }
-
-
-  /* A miniature of Glide's timeline: the clip, zoom blocks and a moving playhead. */
-  .mini-timeline { position: relative; margin-top: auto; padding-top: 14px; }
-  .mt-ticks { height: 8px; margin-bottom: 8px; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.18) 0 1px, transparent 1px 8.33%); }
-  .mt-clip { display: flex; justify-content: space-between; align-items: center; height: 32px; padding: 0 10px; border-radius: 6px;
-    background: #2f4a8a; border: 1px solid rgba(120, 160, 255, 0.35); font-size: 12px; color: rgba(255,255,255,0.85); }
-  .mt-speed { padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.15); font-size: 11px; }
-  .mt-zooms { position: relative; height: 28px; margin-top: 8px; }
-  .mt-audio { height: 28px; margin-top: 8px; border-radius: 6px; background: rgba(255,255,255,0.04); border: 1px solid var(--border);
-    -webkit-mask: none; position: relative; overflow: hidden; }
-  .mt-audio::before { content: ""; position: absolute; inset: 5px 8px; opacity: 0.55;
-    background: repeating-linear-gradient(90deg, var(--lavender) 0 2px, transparent 2px 5px);
-    -webkit-mask: linear-gradient(90deg, #0003, #000a 10%, #0006 22%, #000f 35%, #0005 48%, #000c 60%, #0004 72%, #000e 85%, #0006);
-            mask: linear-gradient(90deg, #0003, #000a 10%, #0006 22%, #000f 35%, #0005 48%, #000c 60%, #0004 72%, #000e 85%, #0006); }
-  .mt-zooms i { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: #6b4fd8; border: 1px solid rgba(190, 170, 255, 0.45);
-    font-style: normal; font-size: 11px; line-height: 26px; padding-left: 7px; color: rgba(255,255,255,0.85); }
-  .mt-head { position: absolute; top: 6px; bottom: -4px; left: 0; width: 2px; border-radius: 1px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.6); }
-  .motion .mt-head { animation: playhead 8s linear infinite; }
-  @keyframes playhead { from { left: 0; } to { left: calc(100% - 2px); } }
 
   .card {
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -397,17 +376,18 @@
   @media (max-width: 860px) {
     .bento { grid-template-columns: repeat(2, 1fr); }
     .tile, .tile.small { grid-column: span 1; }
-    .tile-bg, .tile-timeline { grid-column: span 2; }
+    .tile-bg, .tile-captions { grid-column: span 2; }
     .rows { gap: 40px; }
     .row { position: static; }
     .demo-head { position: static; }
   }
   @media (max-width: 560px) {
     .wrap { padding: 0 16px; }
-    nav { gap: 14px; }
+    nav { gap: 0; }
+    nav a { padding: 6px 8px; }
     nav .hide-sm { display: none; }
     .bento { grid-template-columns: 1fr; }
-    .tile, .tile.small, .tile-bg, .tile-timeline { grid-column: span 1; }
+    .tile, .tile.small, .tile-bg, .tile-captions { grid-column: span 1; }
     .tile-cam .well { min-height: 0; aspect-ratio: 4 / 3; }
     .steps li { padding-left: 58px; }
     .steps li::before { left: 16px; }
@@ -472,19 +452,19 @@
         </div>
         <div class="row" style="--i: 1">
           <div class="frame card-stack">
-            <video data-src="media/follow.mp4" poster="media/follow.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A zoomed-in recording panning across text with motion blur"></video>
+            <video data-src="media/cursor.mp4" poster="media/cursor.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A smooth, enlarged cursor gliding across a page"></video>
             <div class="caption">
-              <h3>Follow and motion blur</h3>
-              <p>While zoomed in, the view pans with your cursor, and fast moves get real motion blur, like a camera, instead of jumping.</p>
+              <h3>Smooth cursor</h3>
+              <p>The cursor is redrawn on a gentle spring, so every movement glides. Make it bigger so people can actually find it.</p>
             </div>
           </div>
         </div>
         <div class="row" style="--i: 2">
           <div class="frame card-stack">
-            <video data-src="media/cursor.mp4" poster="media/cursor.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A smooth, enlarged cursor gliding across a page"></video>
+            <video data-src="media/follow.mp4" poster="media/follow.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A zoomed-in recording panning across text with motion blur"></video>
             <div class="caption">
-              <h3>Smooth cursor</h3>
-              <p>The cursor is redrawn on a gentle spring, so every movement glides. Make it bigger so people can actually find it.</p>
+              <h3>Follow and motion blur</h3>
+              <p>While zoomed in, the view pans with your cursor, and fast moves get real motion blur, like a camera, instead of jumping.</p>
             </div>
           </div>
         </div>
@@ -530,20 +510,12 @@
           <div class="well"><video data-src="media/camera.mp4" poster="media/camera.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A webcam bubble in the corner of a recording, shrinking when Glide zooms in"></video></div>
         </div>
 
-        <div class="card tile media tile-timeline">
+        <div class="card tile media tile-captions">
           <div class="tile-text">
-            <h3>A simple timeline</h3>
-            <p>Trim the start and end, speed up slow parts up to 3×, move or resize any zoom, crop to what matters, and undo anything.</p>
+            <h3>Captions</h3>
+            <p>Glide turns what you say into captions, right on your Mac. Words light up as they're spoken, and you can fix any line in the editor.</p>
           </div>
-          <div class="well">
-          <div class="mini-timeline" aria-hidden="true">
-            <div class="mt-ticks"></div>
-            <div class="mt-clip"><span>Clip</span><span class="mt-speed">2×</span></div>
-            <div class="mt-zooms"><i style="left:6%;width:15%">1.5×</i><i style="left:30%;width:12%">1.5×</i><i style="left:52%;width:18%">2×</i><i style="left:78%;width:14%">1.5×</i></div>
-            <div class="mt-audio"></div>
-            <div class="mt-head"></div>
-          </div>
-          </div>
+          <div class="well"><video data-src="media/captions.mp4" poster="media/captions.jpg" width="1600" height="900" muted loop playsinline preload="none" aria-label="A recording with captions appearing word by word as the speaker talks"></video></div>
         </div>
 
         <div class="card tile small tile-copy">
