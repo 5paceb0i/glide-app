@@ -548,7 +548,15 @@ private struct SolidRedBody: View {
             .contentShape(RoundedRectangle(cornerRadius: 10))
             .hoverState($hovering)
             .animation(Theme.pressAnimation, value: configuration.isPressed)
-            .pointerCursor()
+            // Cursor rects and pointerStyle only apply in the active app's key window; this
+            // overlay is never key and Glide is usually inactive, so set the cursor directly on
+            // every move (hover tracking still runs in inactive windows).
+            .onContinuousHover { phase in
+                switch phase {
+                case .active: NSCursor.pointingHand.set()
+                case .ended: NSCursor.arrow.set()
+                }
+            }
     }
 }
 

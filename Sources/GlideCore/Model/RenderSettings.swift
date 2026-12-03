@@ -67,16 +67,20 @@ public struct RenderSettings: Codable, Equatable {
     public var zoomOutGap = 2.5
     /// Fraction of the viewport the cursor may roam before the camera follows.
     public var safeArea = 0.7
-    public var zoomOmega = 7.0
-    public var panOmega = 9.0
+    public var zoomOmega = 12.2
+    public var panOmega = 11.9
 
     // MARK: Look
     /// Padding around the content, as a fraction of the canvas's shorter side.
     public var inset = 0.07
     /// In output pixels at 1080p; scaled with the output size.
     public var cornerRadius = 14.0
-    public var shadowRadius = 36.0
-    public var shadowOpacity = 0.5
+    /// Drop shadow look (see `FrameShadow`), by raw value so unknown names fall back to the default.
+    public var shadowStyle = FrameShadow.soft.rawValue
+    /// Multiplies the style's opacity (0 = no shadow).
+    public var shadowIntensity = 1.0
+    /// Multiplies the style's blur and offset.
+    public var shadowSize = 1.0
     /// Background preset name (see `BackgroundPreset`) or "image".
     public var background = "candy"
     public var backgroundImagePath: String? = nil
@@ -343,5 +347,42 @@ public struct BackgroundPreset {
 
     public static func named(_ name: String) -> BackgroundPreset {
         all.first { $0.name == name } ?? all[0]
+    }
+}
+
+/// A drop shadow is two layers: a tight contact shadow that grounds the edge, and a large soft
+/// ambient one, offset downwards, that lifts the content off the background.
+public enum FrameShadow: String, CaseIterable, Codable {
+    case none, subtle, soft, floating, halo, hard
+
+    public struct Layer: Equatable {
+        /// Offset and blur (gaussian sigma) in output px at 1080p; opacity 0…1.
+        public var dx, dy, blur, opacity: Double
+        public static let off = Layer(dx: 0, dy: 0, blur: 1, opacity: 0)
+    }
+
+    public init(name: String) { self = FrameShadow(rawValue: name) ?? .soft }
+
+    public var title: String {
+        switch self {
+        case .none: return "None"
+        case .subtle: return "Subtle"
+        case .soft: return "Soft"
+        case .floating: return "Floating"
+        case .halo: return "Halo"
+        case .hard: return "Hard"
+        }
+    }
+
+    /// Contact and ambient layers.
+    public var layers: (contact: Layer, ambient: Layer) {
+        switch self {
+        case .none: return (.off, .off)
+        case .subtle: return (Layer(dx: 0, dy: 1, blur: 2, opacity: 0.18), Layer(dx: 0, dy: 6, blur: 14, opacity: 0.22))
+        case .soft: return (Layer(dx: 0, dy: 2, blur: 4, opacity: 0.22), Layer(dx: 0, dy: 18, blur: 36, opacity: 0.42))
+        case .floating: return (Layer(dx: 0, dy: 4, blur: 8, opacity: 0.16), Layer(dx: 0, dy: 44, blur: 64, opacity: 0.55))
+        case .halo: return (Layer(dx: 0, dy: 0, blur: 3, opacity: 0.18), Layer(dx: 0, dy: 0, blur: 48, opacity: 0.5))
+        case .hard: return (Layer(dx: 0, dy: 1, blur: 1.5, opacity: 0.2), Layer(dx: 14, dy: 14, blur: 2, opacity: 0.45))
+        }
     }
 }

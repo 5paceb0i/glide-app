@@ -115,6 +115,22 @@ final class PlannerTests: XCTestCase {
         }
     }
 
+    /// Zooming into a corner moves both axes together: the viewport stays pinned to the corner
+    /// the whole way in and out, rather than one axis reaching it before the other.
+    func testCornerZoomMovesBothAxesTogether() {
+        let ev = EventLog(mouse: mouseHold(30, H - 30, to: 8), clicks: clicks([(2.0, 30, H - 30)]))
+        let p = plan(ev, duration: 8)
+        XCTAssertEqual(p.segments.count, 1)
+        var t = 0.0
+        while t < 8 {
+            let c = p.camera(at: t)
+            XCTAssertEqual(c.centerX - W / (2 * c.scale), 0, accuracy: 0.5, "left edge at t=\(t)")
+            XCTAssertEqual(c.centerY + H / (2 * c.scale), H, accuracy: 0.5, "bottom edge at t=\(t)")
+            t += 1.0 / 60
+        }
+        XCTAssertGreaterThan(p.camera(at: 3).scale, 1.5)
+    }
+
     func testDeterministic() {
         let ev = EventLog(mouse: mouseHold(500, 500, to: 6) + mouseHold(2000, 1200, from: 6.01, to: 12),
                           clicks: clicks([(2.0, 500, 500), (7.0, 2000, 1200)]),

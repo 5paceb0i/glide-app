@@ -315,8 +315,29 @@ public enum CameraPlanner {
             tx[i] = follow.x; ty[i] = follow.y; ts[i] = s; tm[i] = lastMode
         }
 
-        // Spring simulation in (cx, cy, log s, canvas amount).
-        var sx = CriticalSpring(x: tx[0]), sy = CriticalSpring(x: ty[0]), sl = CriticalSpring(x: log(ts[0]))
+        // Spring simulation in (u, v, log s, canvas amount). The pan is simulated as a fraction of
+        // the travel the viewport has at its scale: u = −1 is the left edge of the area, +1 the
+        // right edge (v likewise). Holding u while the scale changes zooms about a fixed point, so
+        // a zoom into a corner moves both axes together. (Springing the center in pixels and
+        // clamping it made the clamped axis follow the slower zoom spring and the other the pan
+        // spring: one axis arrived first.)
+        /// Pan travel each side of the area's center at scale `s`.
+        func travel(_ r: PixelRect, _ s: Double) -> (x: Double, y: Double) {
+            let k = 1 - 1 / max(s, 1)
+            return (r.width / 2 * k, r.height / 2 * k)
+        }
+        // Targets in travel fractions. At 1× there is no travel: hold the previous target.
+        var tu = [Double](repeating: 0, count: n)
+        var tv = [Double](repeating: 0, count: n)
+        var last = (u: 0.0, v: 0.0)
+        for i in 0..<n {
+            let r = region(tm[i])
+            let tr = travel(r, ts[i])
+            if tr.x > 1e-6 { last.u = min(max((tx[i] - r.midX) / tr.x, -1), 1) }
+            if tr.y > 1e-6 { last.v = min(max((ty[i] - r.midY) / tr.y, -1), 1) }
+            tu[i] = last.u; tv[i] = last.v
+        }
+        var su = CriticalSpring(x: tu[0]), sv = CriticalSpring(x: tv[0]), sl = CriticalSpring(x: log(ts[0]))
         var sm = CriticalSpring(x: tm[0])
         var cx = [Double](repeating: 0, count: n)
         var cy = [Double](repeating: 0, count: n)
@@ -324,18 +345,26 @@ public enum CameraPlanner {
         var cm = [Double](repeating: 0, count: n)
         for i in 0..<n {
             if i > 0 {
-                sx.step(target: tx[i], omega: settings.panOmega, dt: dt)
-                sy.step(target: ty[i], omega: settings.panOmega, dt: dt)
+                // At (almost) 1× the pan is invisible: jump to the target so the next zoom-in
+                // starts from its own anchor instead of sliding over from the previous one.
+                let atOne = sl.x < 1e-4
                 sl.step(target: log(ts[i]), omega: settings.zoomOmega, dt: dt)
                 sm.step(target: tm[i], omega: settings.zoomOmega, dt: dt)
+                if atOne {
+                    su = CriticalSpring(x: tu[i]); sv = CriticalSpring(x: tv[i])
+                } else {
+                    su.step(target: tu[i], omega: settings.panOmega, dt: dt)
+                    sv.step(target: tv[i], omega: settings.panOmega, dt: dt)
+                }
             }
             if sl.x < 0 { sl.x = 0; sl.v = max(sl.v, 0) }
+            if abs(su.x) > 1 { su.x = min(max(su.x, -1), 1); su.v = 0 }
+            if abs(sv.x) > 1 { sv.x = min(max(sv.x, -1), 1); sv.v = 0 }
             let m = min(max(sm.x, 0), 1)
             let s = exp(sl.x)
-            let c = clampCenter(x: sx.x, y: sy.x, scale: s, in: region(m))
-            if c.x != sx.x { sx.x = c.x; sx.v = 0 }
-            if c.y != sy.x { sy.x = c.y; sy.v = 0 }
-            cx[i] = c.x; cy[i] = c.y; cs[i] = s; cm[i] = m
+            let r = region(m)
+            let tr = travel(r, s)
+            cx[i] = r.midX + su.x * tr.x; cy[i] = r.midY + sv.x * tr.y; cs[i] = s; cm[i] = m
         }
         return CameraPlan(segments: segs,
                           camera: CameraTrack(rate: rate, cx: cx, cy: cy, scale: cs, canvas: cm),

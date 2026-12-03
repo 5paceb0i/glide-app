@@ -51,6 +51,8 @@ private struct Uniforms {
     var keyInfo = SIMD4<Float>.zero
     var capRect = SIMD4<Float>.zero
     var capInfo = SIMD4<Float>.zero
+    var shadowA = SIMD4<Float>.zero
+    var shadowB = SIMD4<Float>.zero
 }
 
 private struct SubSample {
@@ -416,8 +418,15 @@ public final class Renderer {
         u.canvas = SIMD4(Float(W), Float(H), Float(seed % 1024), 0)
         u.zoom = SIMD4(Float(mid.zoom), Float(mid.canvasCX), Float(mid.canvasCY), 0)
         u.content = SIMD4(Float(layout.contentX), Float(layout.contentY), Float(layout.contentWidth), Float(layout.contentHeight))
-        u.look = SIMD4(Float(settings.cornerRadius * ls), Float(settings.shadowRadius * ls), Float(settings.shadowOpacity),
-                       Float(settings.shadowRadius * ls * 0.3))
+        u.look = SIMD4(Float(settings.cornerRadius * ls), 0, 0, 0)
+        let shadow = FrameShadow(name: settings.shadowStyle).layers
+        func shadowLayer(_ l: FrameShadow.Layer) -> SIMD4<Float> {
+            let k = ls * max(settings.shadowSize, 0)
+            return SIMD4(Float(l.dx * k), Float(l.dy * k), Float(max(l.blur * k, 0.5)),
+                         Float(min(max(l.opacity * settings.shadowIntensity, 0), 1)))
+        }
+        u.shadowA = shadowLayer(shadow.contact)
+        u.shadowB = shadowLayer(shadow.ambient)
         let preset = BackgroundPreset.named(settings.background)
         let bg = settings.background == "image" ? bgImage?.texture : nil
         u.bgBase = SIMD4(Float(preset.base.0), Float(preset.base.1), Float(preset.base.2), bg != nil ? 1 : 0)

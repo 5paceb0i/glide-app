@@ -15,7 +15,7 @@ using namespace metal;
 struct Uniforms {
     float4 canvas;      // w, h, frameIndex, unused
     float4 content;     // x, y, w, h (output px)
-    float4 look;        // cornerRadius, shadowRadius, shadowOpacity, shadowOffsetY
+    float4 look;        // cornerRadius, unused, unused, unused
     float4 bgBase;      // sRGB base colour, bgMode (0 mesh gradient, 1 image)
     float4 bgInfo;      // blob/stop count, grain amplitude, look scale (output px per 1080p px), linear?
     float4 bgBlob[4];   // mesh: x, y (canvas fractions), radius (fraction of height); linear: stop pos, dir x, dir y
@@ -33,6 +33,8 @@ struct Uniforms {
     float4 keyInfo;     // enabled, opacity
     float4 capRect;     // caption x, y, w, h (output px)
     float4 capInfo;     // enabled, opacity
+    float4 shadowA;     // contact shadow: offset x, y, sigma (px), opacity
+    float4 shadowB;     // ambient shadow: offset x, y, sigma (px), opacity
 };
 
 struct SubSample {
@@ -223,10 +225,17 @@ fragment float4 glideFragment(VOut in [[stage_in]],
         SubSample ss = subs[i];
         float z = max(ss.extra.y, 1.0);
         float rad = u.look.x * z;
-        float R = max(u.look.y * z, 1.0);
-        float sd = roundedRectSDF(p - float2(0.0, u.look.w * z), ss.rect, rad);
-        float sh = 1.0 - smoothstep(-0.35 * R, R, sd);
-        float3 c = bgCol * (1.0 - u.look.z * sh * sh);
+        // Two shadow layers, each the rect's edge blurred by a gaussian (logistic approximation
+        // of the gaussian CDF), multiplied into the background.
+        float3 c = bgCol;
+        for (int l = 0; l < 2; l++) {
+            float4 L = l == 0 ? u.shadowA : u.shadowB;
+            if (L.w <= 0.0) continue;
+            float sd = roundedRectSDF(p - L.xy * z, ss.rect, rad);
+            float sh = 1.0 / (1.0 + exp(min(1.702 * sd / max(L.z * z, 0.5), 60.0)));
+            // Opacity as in design tools (black over the background in sRGB), applied in linear light.
+            c *= pow(1.0 - L.w * sh, 2.2);
+        }
         float cov = clamp(0.5 - roundedRectSDF(p, ss.rect, rad), 0.0, 1.0);
         if (cov > 0.0) {
             float2 srcPx = ss.view.xy + (p - ss.rect.xy) * ss.view.z;

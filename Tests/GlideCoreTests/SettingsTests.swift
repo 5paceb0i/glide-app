@@ -10,6 +10,15 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(s.blurSamples, RenderSettings().blurSamples)
     }
 
+    /// Settings saved before shadow styles (with the old opacity/radius keys) get the Soft shadow.
+    func testOldSettingsGetSoftShadow() throws {
+        let s = try RenderSettings.decode(from: Data(#"{"shadowOpacity": 0.5, "shadowRadius": 36}"#.utf8))
+        XCTAssertEqual(FrameShadow(name: s.shadowStyle), .soft)
+        XCTAssertEqual(s.shadowIntensity, 1)
+        XCTAssertEqual(s.shadowSize, 1)
+        XCTAssertEqual(FrameShadow(name: "unknown-style"), .soft)
+    }
+
     func testCanvasShapeKeepsResolutionTier() {
         var s = RenderSettings()
         XCTAssertEqual(s.canvasAspect?.id, "16:9")

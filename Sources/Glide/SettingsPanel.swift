@@ -147,7 +147,8 @@ struct SettingsPanel: View {
         switch tab {
         case .background:
             s.background = d.background; s.backgroundImagePath = d.backgroundImagePath
-            s.inset = d.inset; s.cornerRadius = d.cornerRadius; s.shadowOpacity = d.shadowOpacity; s.shadowRadius = d.shadowRadius
+            s.inset = d.inset; s.cornerRadius = d.cornerRadius
+            s.shadowStyle = d.shadowStyle; s.shadowIntensity = d.shadowIntensity; s.shadowSize = d.shadowSize
         case .camera:
             s.showWebcam = d.showWebcam; s.webcamPosition = d.webcamPosition; s.webcamShape = d.webcamShape
             s.webcamSize = d.webcamSize; s.webcamMargin = d.webcamMargin; s.webcamMirror = d.webcamMirror
@@ -308,7 +309,15 @@ private struct BackgroundTab: View {
                 switch group {
                 case .wallpaper: WallpaperGrid()
                 case .mesh: BackgroundSwatches(presets: BackgroundPreset.all.filter { !$0.isLinear }, selection: $model.settings.background)
-                case .gradient: BackgroundSwatches(presets: BackgroundPreset.linear, selection: $model.settings.background)
+                case .gradient:
+                    // Many presets: show ~5½ rows (the half row hints at more) and scroll the rest.
+                    // The padding keeps the selection ring (drawn 2.5 pt outside) from being clipped.
+                    ScrollView {
+                        BackgroundSwatches(presets: BackgroundPreset.linear, selection: $model.settings.background)
+                            .padding(4)
+                    }
+                    .padding(-4)
+                    .frame(maxHeight: 280)
                 }
             }
             .transition(.opacity)
@@ -318,8 +327,69 @@ private struct BackgroundTab: View {
         Card("Frame") {
             SettingSlider(title: "Padding", value: $model.settings.inset, range: 0...0.2, format: "%.0f%%", scale: 100)
             SettingSlider(title: "Corner radius", value: $model.settings.cornerRadius, range: 0...40, format: "%.0f px")
-            SettingSlider(title: "Shadow", value: $model.settings.shadowOpacity, range: 0...1, format: "%.0f%%", scale: 100)
         }
+        Card("Shadow") {
+            ShadowStylePicker(selection: $model.settings.shadowStyle)
+            let none = FrameShadow(name: model.settings.shadowStyle) == .none
+            SettingSlider(title: "Intensity", value: $model.settings.shadowIntensity, range: 0...1.5, format: "%.0f%%", scale: 100)
+                .disabled(none)
+            SettingSlider(title: "Size", value: $model.settings.shadowSize, range: 0.25...2, format: "%.0f%%", scale: 100)
+                .disabled(none)
+        }
+    }
+}
+
+/// Shadow styles as small previews: a card on a light ground with the style's two layers.
+private struct ShadowStylePicker: View {
+    @Binding var selection: String
+
+    var body: some View {
+        let current = FrameShadow(name: selection)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+            ForEach(FrameShadow.allCases, id: \.self) { style in
+                ShadowTile(style: style, selected: style == current) {
+                    withAnimation(Theme.hoverAnimation) { selection = style.rawValue }
+                }
+            }
+        }
+    }
+}
+
+private struct ShadowTile: View {
+    let style: FrameShadow
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        // The preview card is ~1/4 of a 1080p frame's content, so shadows are drawn at 1/4 size
+        // (SwiftUI's radius is roughly 2 sigma).
+        let k = 0.25
+        let l = style.layers
+        Button(action: action) {
+            VStack(spacing: 5) {
+                ZStack {
+                    Color(white: 0.86)
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.white)
+                        .shadow(color: .black.opacity(l.contact.opacity), radius: l.contact.blur * k * 2,
+                                x: l.contact.dx * k, y: l.contact.dy * k)
+                        .shadow(color: .black.opacity(l.ambient.opacity), radius: l.ambient.blur * k * 2,
+                                x: l.ambient.dx * k, y: l.ambient.dy * k)
+                        .padding(.horizontal, 16).padding(.top, 9).padding(.bottom, 13)
+                }
+                .aspectRatio(1.5, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(hovering && !selected ? Color.primary.opacity(0.35) : Theme.border))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent, lineWidth: 2).padding(-2.5).opacity(selected ? 1 : 0))
+                Text(style.title)
+                    .font(.system(size: 11))
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .hoverState($hovering)
+        .pointerCursor()
     }
 }
 
@@ -431,8 +501,8 @@ private struct ZoomTab: View {
             Toggle("Zoom whole canvas", isOn: $model.settings.zoomCanvas)
                 .help("Zooms magnify the background and frame too, so zooming near an edge shrinks the padding there")
             SettingSlider(title: "Max zoom", value: $model.settings.maxZoom, range: 1.0...3.5, format: "%.2f×")
-            SettingSlider(title: "Zoom spring ω", value: $model.settings.zoomOmega, range: 2...20, format: "%.1f")
-            SettingSlider(title: "Pan spring ω", value: $model.settings.panOmega, range: 2...20, format: "%.1f")
+            SettingSlider(title: "Zoom animation speed", value: $model.settings.zoomOmega, range: 2...20, format: "%.1f")
+            SettingSlider(title: "Pan animation speed", value: $model.settings.panOmega, range: 2...20, format: "%.1f")
         }
         Card("Motion blur") {
             Toggle("Motion blur", isOn: $model.settings.motionBlur)
